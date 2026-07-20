@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Script Sync — 유튜브 스크립트 동기화 뷰어</title>
+<style>
+  :root{
+    --bg: #0B0C0E;
+    --panel: #16181C;
+    --panel-2: #1C1F24;
+    --line: #292C33;
+    --text: #E8E6E1;
+    --text-dim: #8A8D93;
+    --text-faint: #565A62;
+    --accent: #FFC857;
+    --accent-soft: rgba(255,200,87,0.14);
+    --accent-line: rgba(255,200,87,0.45);
+    --accent2: #4FD1C5;
+    --danger: #FF6B6B;
+    --radius: 10px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  *{ box-sizing: border-box; }
+  html,body{ margin:0; padding:0; background:var(--bg); color:var(--text); font-family:var(--sans); }
+  body{ -webkit-font-smoothing:antialiased; padding-bottom:48px; }
+
+  .app{ max-width: 760px; margin: 0 auto; padding: 20px 16px 8px; }
+
+  header.top{ display:flex; align-items:baseline; justify-content:space-between; margin-bottom:18px; flex-wrap:wrap; gap:6px; }
+  .eyebrow{
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase;
+    color: var(--accent); border:1px solid var(--accent-line); background:var(--accent-soft);
+    padding: 3px 8px; border-radius: 999px; display:inline-block;
+  }
+  h1{ font-size: 21px; font-weight: 700; letter-spacing:-0.01em; margin: 8px 0 2px; width:100%; }
+  .sub{ color: var(--text-dim); font-size: 13px; margin:0; }
+
+  .card{
+    background: var(--panel); border:1px solid var(--line); border-radius: var(--radius);
+    padding: 14px; margin-bottom: 14px;
+  }
+
+  .url-row{ display:flex; gap:8px; }
+  input[type=text], textarea, select{
+    background: var(--panel-2); border:1px solid var(--line); color: var(--text);
+    border-radius: 8px; padding: 10px 12px; font-size: 14px; font-family: var(--sans);
+    width:100%; outline:none;
+  }
+  input[type=text]:focus, textarea:focus, select:focus{ border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+  button{
+    font-family: var(--sans); font-weight:600; font-size: 13px; cursor:pointer;
+    border-radius: 8px; border:1px solid var(--line); background: var(--panel-2); color: var(--text);
+    padding: 10px 14px; white-space:nowrap; transition: border-color .15s, background .15s;
+  }
+  button:hover{ border-color: var(--accent-line); }
+  button:focus-visible, input:focus-visible, select:focus-visible{ outline: 2px solid var(--accent); outline-offset:1px; }
+  button.primary{ background: var(--accent); color:#1a1400; border-color: var(--accent); }
+  button.primary:hover{ background:#ffd27a; }
+  button.ghost{ background:transparent; }
+  button:disabled{ opacity:.45; cursor:not-allowed; }
+
+  .player-wrap{ position:relative; width:100%; aspect-ratio:16/9; background:#000; border-radius: var(--radius); overflow:hidden; border:1px solid var(--line); margin-bottom:14px; }
+  #player{ position:absolute; inset:0; width:100%; height:100%; }
+  .player-placeholder{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--text-faint); font-size:13px; font-family:var(--mono); text-align:center; padding:20px; }
+
+  .filmstrip{ height:4px; width:100%; background: linear-gradient(90deg, var(--line) 0%, var(--line) 100%); border-radius:4px; overflow:hidden; margin-bottom:14px; }
+  .filmstrip-fill{ height:100%; width:0%; background: var(--accent); transition: width .25s linear; }
+
+  .controls-row{ display:flex; gap:8px; align-items:center; margin-bottom: 10px; flex-wrap:wrap; }
+  .controls-row select{ flex: 1 1 140px; min-width:120px; }
+  .controls-row .spacer{ flex:1 1 auto; }
+
+  .lang-tag{ font-family: var(--mono); font-size: 11px; color: var(--text-dim); }
+
+  .add-lang-panel{ display:none; margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); }
+  .add-lang-panel.open{ display:block; }
+  .add-lang-panel label{ display:block; font-size:12px; color: var(--text-dim); margin: 8px 0 4px; }
+  .add-lang-panel textarea{ min-height: 140px; resize: vertical; font-family: var(--mono); font-size: 12.5px; line-height:1.5; }
+  .add-lang-actions{ display:flex; gap:8px; margin-top:10px; justify-content:flex-end; }
+  .hint{ font-size:12px; color: var(--text-faint); line-height:1.5; margin-top:6px; }
+  .status-msg{ font-size:12.5px; padding:8px 10px; border-radius:6px; margin-top:8px; display:none; }
+  .status-msg.show{ display:block; }
+  .status-msg.error{ background: rgba(255,107,107,0.1); border:1px solid rgba(255,107,107,0.3); color:#ffb3b3; }
+  .status-msg.ok{ background: rgba(79,209,197,0.1); border:1px solid rgba(79,209,197,0.3); color: var(--accent2); }
+
+  .transcript-panel{
+    background: var(--panel); border:1px solid var(--line); border-radius: var(--radius);
+    max-height: 46vh; overflow-y:auto; padding: 4px;
+  }
+  .transcript-empty{ padding: 34px 16px; text-align:center; color: var(--text-faint); font-size:13px; }
+  .transcript-empty b{ color:var(--text-dim); display:block; margin-bottom:4px; font-size:14px; }
+
+  .cue{
+    display:flex; gap:12px; align-items:baseline; padding: 8px 10px; border-radius:6px;
+    cursor:pointer; border-left: 3px solid transparent;
+  }
+  .cue:hover{ background: var(--panel-2); }
+  .cue .time{ font-family: var(--mono); font-size:11.5px; color: var(--text-faint); flex:0 0 44px; padding-top:1px; }
+  .cue .text{ font-size: 14.5px; line-height:1.55; color: var(--text-dim); }
+  .cue.active{ background: var(--accent-soft); border-left-color: var(--accent); }
+  .cue.active .time{ color: var(--accent); }
+  .cue.active .text{ color: var(--text); font-weight:600; }
+
+  footer{ text-align:center; color: var(--text-faint); font-size:11px; margin-top: 20px; font-family: var(--mono); }
+
+  @media (max-width: 480px){
+    h1{ font-size: 18px; }
+    .url-row{ flex-direction:column; }
+    .controls-row{ flex-direction:column; align-items:stretch; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <span class="eyebrow">Script Sync</span>
+    <h1>유튜브 스크립트 동기화 뷰어</h1>
+    <p class="sub">영상 링크를 넣고, 스크립트를 붙여넣으면 재생 시간에 맞춰 하이라이트됩니다.</p>
+  </header>
+
+  <div class="card">
+    <div class="url-row">
+      <input type="text" id="urlInput" placeholder="https://youtu.be/..." value="https://youtu.be/ICYTZWCy4I8">
+      <button class="primary" id="loadBtn">불러오기</button>
+    </div>
+    <div class="hint" id="urlHint"></div>
+  </div>
+
+  <div class="player-wrap">
+    <div class="player-placeholder" id="playerPlaceholder">영상 링크를 넣고 "불러오기"를 눌러주세요</div>
+    <iframe id="ytFrame" style="position:absolute;inset:0;width:100%;height:100%;border:0;display:none;"
+      allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+  </div>
+
+  <div class="filmstrip"><div class="filmstrip-fill" id="filmstripFill"></div></div>
+
+  <div class="card">
+    <div class="controls-row">
+      <select id="langSelect" disabled>
+        <option value="">스크립트 없음</option>
+      </select>
+      <button id="addLangBtn">+ 스크립트 추가</button>
+      <button id="autoFetchBtn">자동 가져오기 시도</button>
+    </div>
+
+    <div class="add-lang-panel" id="addLangPanel">
+      <label for="langNameInput">언어 이름 (예: 한국어, English, 日本語)</label>
+      <input type="text" id="langNameInput" placeholder="예: 한국어">
+      <label for="pasteArea">스크립트 붙여넣기</label>
+      <textarea id="pasteArea" placeholder="유튜브 영상 하단 '...' 메뉴 → 스크립트 표시 → 원하는 언어 선택 → 전체 복사 → 여기에 붙여넣기&#10;(SRT, VTT 형식도 지원합니다)"></textarea>
+      <div class="add-lang-actions">
+        <button class="ghost" id="cancelLangBtn">취소</button>
+        <button class="primary" id="saveLangBtn">저장</button>
+      </div>
+    </div>
+    <div class="status-msg" id="statusMsg"></div>
+  </div>
+
+  <div class="transcript-panel" id="transcriptPanel">
+    <div class="transcript-empty">
+      <b>아직 스크립트가 없습니다</b>
+      "+ 스크립트 추가"를 눌러 유튜브에서 복사한 스크립트를 붙여넣거나, "자동 가져오기"를 시도해보세요.
+    </div>
+  </div>
+
+  <footer>재생 중인 대사는 자동으로 하이라이트 · 대사를 클릭하면 해당 시점으로 이동합니다</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- State ----------
+  var playerReady = false;
+  var currentVideoId = null;
+  var currentTimeVal = 0;
+  var durationVal = 0;
+  var listeningTimer = null;
+  var transcripts = {};      // { langLabel: [{start, end, text}, ...] }
+  var activeLang = null;
+  var activeCues = [];
+  var activeCueIndex = -1;
+  var pollTimer = null;
+
+  // ---------- DOM ----------
+  var urlInput = document.getElementById('urlInput');
+  var loadBtn = document.getElementById('loadBtn');
+  var urlHint = document.getElementById('urlHint');
+  var playerPlaceholder = document.getElementById('playerPlaceholder');
+  var filmstripFill = document.getElementById('filmstripFill');
+  var ytFrame = document.getElementById('ytFrame');
+
+  var langSelect = document.getElementById('langSelect');
+  var addLangBtn = document.getElementById('addLangBtn');
+  var autoFetchBtn = document.getElementById('autoFetchBtn');
+  var addLangPanel = document.getElementById('addLangPanel');
+  var langNameInput = document.getElementById('langNameInput');
+  var pasteArea = document.getElementById('pasteArea');
+  var cancelLangBtn = document.getElementById('cancelLangBtn');
+  var saveLangBtn = document.getElementById('saveLangBtn');
+  var statusMsg = document.getElementById('statusMsg');
+  var transcriptPanel = document.getElementById('transcriptPanel');
+
+  // ---------- Utilities ----------
+  function extractVideoId(raw){
+    if(!raw) return null;
+    raw = raw.trim();
+    var patterns = [
+      /youtu\.be\/([a-zA-Z0-9_-]{11})/,
+      /youtube\.com\/watch\?[^ ]*v=([a-zA-Z0-9_-]{11})/,
+      /youtube\.com\/embed\/([a-zA-Z0-9_-]{11})/,
+      /youtube\.com\/shorts\/([a-zA-Z0-9_-]{11})/,
+      /youtube\.com\/live\/([a-zA-Z0-9_-]{11})/
+    ];
+    for(var i=0;i<patterns.length;i++){
+      var m = raw.match(patterns[i]);
+      if(m) return m[1];
+    }
+    if(/^[a-zA-Z0-9_-]{11}$/.test(raw)) return raw;
+    return null;
+  }
+
+  function timeToSeconds(t){
+    // supports H:MM:SS(.ms) / M:SS(.ms) / SS
+    t = t.replace(',', '.');
+    var parts = t.split(':').map(function(p){ return parseFloat(p); });
+    var sec = 0;
+    if(parts.length === 3){ sec = parts[0]*3600 + parts[1]*60 + parts[2]; }
+    else if(parts.length === 2){ sec = parts[0]*60 + parts[1]; }
+    else { sec = parts[0]; }
+    return sec;
+  }
+
+  function formatTime(sec){
+    sec = Math.floor(sec);
+    var h = Math.floor(sec/3600);
+    var m = Math.floor((sec%3600)/60);
+    var s = sec%60;
+    var mm = (h>0 ? String(m).padStart(2,'0') : String(m));
+    var ss = String(s).padStart(2,'0');
+    return h>0 ? (h+':'+mm+':'+ss) : (mm+':'+ss);
+  }
+
+  function showStatus(text, type){
+    statusMsg.textContent = text;
+    statusMsg.className = 'status-msg show' + (type ? ' '+type : '');
+  }
+  function hideStatus(){
+    statusMsg.className = 'status-msg';
+  }
+
+  // ---------- Transcript parsing ----------
+  function parseTranscript(raw){
+    raw = raw.replace(/\r\n/g, '\n').trim();
+    if(!raw) return [];
+
+    if(/^WEBVTT/i.test(raw)){
+      return parseVTTorSRT(raw, true);
+    }
+    if(/\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->/.test(raw)){
+      return parseVTTorSRT(raw, false);
+    }
+    return parseCopiedYouTubeFormat(raw);
+  }
+
+  function parseVTTorSRT(raw, isVTT){
+    var cues = [];
+    var blocks = raw.split(/\n\s*\n/);
+    for(var i=0;i<blocks.length;i++){
+      var block = blocks[i].trim();
+      if(!block) continue;
+      var lines = block.split('\n');
+      var timeLineIdx = -1;
+      for(var j=0;j<lines.length;j++){
+        if(lines[j].indexOf('-->') !== -1){ timeLineIdx = j; break; }
+      }
+      if(timeLineIdx === -1) continue;
+      var timeLine = lines[timeLineIdx];
+      var m = timeLine.match(/(\d{2}:\d{2}:\d{2}[,.]\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}[,.]\d{3})/);
+      if(!m) continue;
+      var start = timeToSeconds(m[1]);
+      var end = timeToSeconds(m[2]);
+      var textLines = lines.slice(timeLineIdx+1);
+      var text = textLines.join(' ').replace(/<[^>]+>/g,'').trim();
+      if(text) cues.push({start:start, end:end, text:text});
+    }
+    return cues;
+  }
+
+  // Handles the format produced by YouTube's own "Show transcript" panel
+  // when copied: alternating lines of timestamp / text, or "0:01 text" inline.
+  function parseCopiedYouTubeFormat(raw){
+    var lines = raw.split('\n').map(function(l){ return l.trim(); }).filter(function(l){ return l.length>0; });
+    var cues = [];
+    var timeOnly = /^(\d{1,2}:)?\d{1,2}:\d{2}$/;
+    var timeInline = /^((?:\d{1,2}:)?\d{1,2}:\d{2})\s+(.+)$/;
+
+    var pending = null;
+    for(var i=0;i<lines.length;i++){
+      var line = lines[i];
+      if(timeOnly.test(line)){
+        if(pending && pending.text) cues.push(pending);
+        pending = { start: timeToSeconds(line), text: '' };
+        continue;
+      }
+      var inlineMatch = line.match(timeInline);
+      if(inlineMatch){
+        if(pending && pending.text) cues.push(pending);
+        pending = { start: timeToSeconds(inlineMatch[1]), text: inlineMatch[2] };
+        continue;
+      }
+      if(pending){
+        pending.text = pending.text ? (pending.text + ' ' + line) : line;
+      }
+    }
+    if(pending && pending.text) cues.push(pending);
+
+    // fill in "end" as next cue's start, last one gets +6s
+    for(var k=0;k<cues.length;k++){
+      cues[k].end = (k+1 < cues.length) ? cues[k+1].start : cues[k].start + 6;
+    }
+    return cues;
+  }
+
+  // ---------- Rendering ----------
+  function renderLangOptions(){
+    var labels = Object.keys(transcripts);
+    langSelect.innerHTML = '';
+    if(labels.length === 0){
+      var opt = document.createElement('option');
+      opt.value = ''; opt.textContent = '스크립트 없음';
+      langSelect.appendChild(opt);
+      langSelect.disabled = true;
+      return;
+    }
+    langSelect.disabled = false;
+    labels.forEach(function(label){
+      var opt = document.createElement('option');
+      opt.value = label; opt.textContent = label + ' (' + transcripts[label].length + '줄)';
+      langSelect.appendChild(opt);
+    });
+    langSelect.value = activeLang;
+  }
+
+  function renderTranscriptPanel(){
+    transcriptPanel.innerHTML = '';
+    if(!activeCues || activeCues.length === 0){
+      var empty = document.createElement('div');
+      empty.className = 'transcript-empty';
+      empty.innerHTML = '<b>아직 스크립트가 없습니다</b>"+ 스크립트 추가"를 눌러 유튜브에서 복사한 스크립트를 붙여넣거나, "자동 가져오기"를 시도해보세요.';
+      transcriptPanel.appendChild(empty);
+      return;
+    }
+    var frag = document.createDocumentFragment();
+    activeCues.forEach(function(cue, idx){
+      var row = document.createElement('div');
+      row.className = 'cue';
+      row.dataset.index = idx;
+      var t = document.createElement('span');
+      t.className = 'time';
+      t.textContent = formatTime(cue.start);
+      var txt = document.createElement('span');
+      txt.className = 'text';
+      txt.textContent = cue.text;
+      row.appendChild(t);
+      row.appendChild(txt);
+      row.addEventListener('click', function(){
+        seekTo(cue.start);
+      });
+      frag.appendChild(row);
+    });
+    transcriptPanel.appendChild(frag);
+    activeCueIndex = -1;
+  }
+
+  function setActiveLang(label){
+    activeLang = label;
+    activeCues = transcripts[label] || [];
+    renderTranscriptPanel();
+  }
+
+  // ---------- Player control (raw postMessage, no external script needed) ----------
+  function sendCommand(func, args){
+    if(!ytFrame || !ytFrame.contentWindow) return;
+    try{
+      ytFrame.contentWindow.postMessage(JSON.stringify({ event:'command', func:func, args: args||[] }), '*');
+    }catch(e){}
+  }
+
+  function seekTo(seconds){
+    sendCommand('seekTo', [seconds, true]);
+    sendCommand('playVideo', []);
+  }
+
+  window.addEventListener('message', function(e){
+    if(typeof e.data !== 'string') return;
+    var data;
+    try{ data = JSON.parse(e.data); }catch(err){ return; }
+    if(data.event === 'infoDelivery' && data.info){
+      playerReady = true;
+      if(typeof data.info.currentTime === 'number') currentTimeVal = data.info.currentTime;
+      if(typeof data.info.duration === 'number') durationVal = data.info.duration;
+    } else if(data.event === 'onReady'){
+      playerReady = true;
+    }
+  });
+
+  // ---------- Highlight sync ----------
+  function updateHighlight(){
+    if(!playerReady || activeCues.length === 0) return;
+    var current = currentTimeVal;
+    var duration = durationVal;
+    if(duration > 0){
+      filmstripFill.style.width = Math.min(100, (current/duration)*100) + '%';
+    }
+
+    var newIndex = -1;
+    for(var i=0;i<activeCues.length;i++){
+      if(activeCues[i].start <= current){ newIndex = i; } else { break; }
+    }
+    if(newIndex !== activeCueIndex){
+      var rows = transcriptPanel.querySelectorAll('.cue');
+      if(activeCueIndex >= 0 && rows[activeCueIndex]) rows[activeCueIndex].classList.remove('active');
+      if(newIndex >= 0 && rows[newIndex]){
+        rows[newIndex].classList.add('active');
+        rows[newIndex].scrollIntoView({ block:'center', behavior:'smooth' });
+      }
+      activeCueIndex = newIndex;
+    }
+  }
+
+  function startPolling(){
+    if(pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(updateHighlight, 300);
+  }
+
+  // Keep re-registering "listening" for a bit after load in case the first
+  // message was missed (the embedded player only starts broadcasting
+  // infoDelivery once it has registered a listener).
+  function startListeningHandshake(){
+    if(listeningTimer) clearInterval(listeningTimer);
+    var tries = 0;
+    listeningTimer = setInterval(function(){
+      tries++;
+      if(ytFrame && ytFrame.contentWindow){
+        try{
+          ytFrame.contentWindow.postMessage(JSON.stringify({ event:'listening', id:'scriptsync' }), '*');
+        }catch(e){}
+      }
+      if(tries >= 15 || playerReady) clearInterval(listeningTimer);
+    }, 500);
+  }
+
+  function loadVideo(){
+    var id = extractVideoId(urlInput.value);
+    if(!id){
+      urlHint.textContent = '유튜브 링크를 다시 확인해주세요 (youtu.be/... 또는 youtube.com/watch?v=... 형식)';
+      urlHint.style.color = 'var(--danger)';
+      return;
+    }
+    urlHint.textContent = '';
+    hideStatus();
+    playerReady = false;
+    currentTimeVal = 0;
+    durationVal = 0;
+    currentVideoId = id;
+    playerPlaceholder.style.display = 'none';
+    ytFrame.style.display = 'block';
+    ytFrame.src = 'https://www.youtube.com/embed/' + id + '?enablejsapi=1&rel=0&playsinline=1';
+    startListeningHandshake();
+    startPolling();
+  }
+
+  // ---------- Auto-fetch attempt (best effort, may fail due to CORS) ----------
+  function tryAutoFetch(){
+    var id = currentVideoId || extractVideoId(urlInput.value);
+    if(!id){
+      showStatus('먼저 영상을 불러와주세요.', 'error');
+      return;
+    }
+    autoFetchBtn.disabled = true;
+    autoFetchBtn.textContent = '가져오는 중...';
+    showStatus('유튜브 자막 자동 가져오기를 시도하는 중입니다...', 'ok');
+
+    var url = 'https://www.youtube.com/api/timedtext?lang=en&v=' + encodeURIComponent(id) + '&fmt=json3';
+
+    fetch(url, { mode: 'cors' })
+      .then(function(res){
+        if(!res.ok) throw new Error('HTTP ' + res.status);
+        return res.text();
+      })
+      .then(function(bodyText){
+        if(!bodyText || bodyText.trim().length === 0){
+          throw new Error('empty response');
+        }
+        var data = JSON.parse(bodyText);
+        var events = data.events || [];
+        var cues = [];
+        events.forEach(function(ev){
+          if(!ev.segs) return;
+          var text = ev.segs.map(function(s){ return s.utf8 || ''; }).join('').replace(/\n/g,' ').trim();
+          if(!text) return;
+          cues.push({ start: (ev.tStartMs||0)/1000, end: ((ev.tStartMs||0)+(ev.dDurationMs||3000))/1000, text: text });
+        });
+        if(cues.length === 0) throw new Error('no cues parsed');
+
+        transcripts['English (자동)'] = cues;
+        renderLangOptions();
+        setActiveLang('English (자동)');
+        showStatus('영어 자막을 자동으로 가져왔습니다. 다른 언어는 수동으로 추가해주세요.', 'ok');
+      })
+      .catch(function(err){
+        showStatus('자동 가져오기에 실패했습니다 (브라우저 보안 정책으로 대부분의 환경에서 차단됩니다). 아래 안내대로 "+ 스크립트 추가"를 이용해 수동으로 붙여넣어 주세요.', 'error');
+      })
+      .finally(function(){
+        autoFetchBtn.disabled = false;
+        autoFetchBtn.textContent = '자동 가져오기 시도';
+      });
+  }
+
+  // ---------- Add language panel ----------
+  function openAddLangPanel(){
+    addLangPanel.classList.add('open');
+    langNameInput.focus();
+  }
+  function closeAddLangPanel(){
+    addLangPanel.classList.remove('open');
+    langNameInput.value = '';
+    pasteArea.value = '';
+    hideStatus();
+  }
+  function saveLanguage(){
+    var label = langNameInput.value.trim();
+    var raw = pasteArea.value;
+    if(!label){
+      showStatus('언어 이름을 입력해주세요.', 'error');
+      return;
+    }
+    if(!raw.trim()){
+      showStatus('스크립트 내용을 붙여넣어 주세요.', 'error');
+      return;
+    }
+    var cues = parseTranscript(raw);
+    if(cues.length === 0){
+      showStatus('스크립트를 인식하지 못했습니다. 형식을 확인해주세요 (SRT / VTT / 유튜브 복사 형식 지원).', 'error');
+      return;
+    }
+    transcripts[label] = cues;
+    renderLangOptions();
+    setActiveLang(label);
+    showStatus(label + ' 스크립트를 추가했습니다 (' + cues.length + '줄).', 'ok');
+    closeAddLangPanel();
+  }
+
+  // ---------- Events ----------
+  loadBtn.addEventListener('click', loadVideo);
+  urlInput.addEventListener('keydown', function(e){ if(e.key === 'Enter') loadVideo(); });
+  addLangBtn.addEventListener('click', function(){
+    if(addLangPanel.classList.contains('open')) closeAddLangPanel();
+    else openAddLangPanel();
+  });
+  cancelLangBtn.addEventListener('click', closeAddLangPanel);
+  saveLangBtn.addEventListener('click', saveLanguage);
+  autoFetchBtn.addEventListener('click', tryAutoFetch);
+  langSelect.addEventListener('change', function(){ setActiveLang(langSelect.value); });
+
+  // ---------- Init ----------
+  renderLangOptions();
+})();
+</script>
+</body>
+</html>
