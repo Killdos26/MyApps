@@ -232,6 +232,12 @@
 (function(){
   "use strict";
 
+  // ---------- Config ----------
+  // Set this to your own transcript API server (see transcript_api.py) for
+  // reliable one-request auto-fetch, e.g. 'https://transcript.yourdomain.com'.
+  // Leave empty ('') to fall back to public CORS-proxy scraping (best-effort).
+  var SERVER_API_BASE = '';
+
   // ---------- State ----------
   var playerReady = false;
   var currentVideoId = null;
@@ -699,10 +705,9 @@
     return attempt(0);
   }
 
-  function extractJsonAfterMarker(html, marker){
-    var idx = html.indexOf(marker);
-    if(idx === -1){ debugLog('마커 "' + marker + '"를 응답에서 찾지 못함', 'warn'); return null; }
-    debugLog('마커 "' + marker + '" 위치: ' + idx);
+  function extractJsonAfterMarker(html, marker, fromIndex){
+    var idx = html.indexOf(marker, fromIndex || 0);
+    if(idx === -1) return null;
     var start = html.indexOf('{', idx);
     if(start === -1) return null;
     var depth = 0;
@@ -717,11 +722,28 @@
       } else {
         if(ch === '"'){ inString = true; }
         else if(ch === '{'){ depth++; }
-        else if(ch === '}'){ depth--; if(depth === 0) return html.slice(start, i+1); }
+        else if(ch === '}'){ depth--; if(depth === 0) return { json: html.slice(start, i+1), nextSearchFrom: i+1 }; }
       }
     }
-    debugLog('중괄호 매칭 실패 (JSON 끝을 찾지 못함)', 'warn');
     return null;
+  }
+
+  // Scans ALL occurrences of the marker in the page (not just the first),
+  // since YouTube pages can contain multiple small/partial objects sharing
+  // the same variable name before the real, full one.
+  function findAllPlayerResponses(html, marker){
+    var candidates = [];
+    var searchFrom = 0;
+    var guard = 0;
+    while(guard++ < 20){
+      var idx = html.indexOf(marker, searchFrom);
+      if(idx === -1) break;
+      var result = extractJsonAfterMarker(html, marker, searchFrom);
+      if(!result){ break; }
+      candidates.push({ index: idx, json: result.json, length: result.json.length });
+      searchFrom = result.nextSearchFrom;
+    }
+    return candidates;
   }
 
   function json3ToCues(data){
@@ -760,24 +782,55 @@
                  ', title태그: ' + (function(){ var m = html.match(/<title>([^<]*)<\/title>/i); return m ? m[1] : '(없음)'; })()
         );
 
-        var jsonStr = extractJsonAfterMarker(html, 'ytInitialPlayerResponse');
-        if(!jsonStr) throw new Error('영상 페이지에서 자막 정보를 찾지 못했습니다');
-        debugLog('JSON 추출 성공, 길이: ' + jsonStr.length + '자, 파싱 중...');
-        var playerData;
-        try{
-          playerData = JSON.parse(jsonStr);
-        }catch(parseErr){
-          debugLog('JSON.parse 실패: ' + parseErr.message, 'error');
-          throw new Error('자막 정보 JSON 파싱 실패');
+        var candidates = findAllPlayerResponses(html, 'ytInitialPlayerResponse');
+        debugLog('발견된 "ytInitialPlayerResponse" occurrence 수: ' + candidates.length +
+                  ' (길이: ' + candidates.map(function(c){ return c.length; }).join(', ') + ')');
+        if(candidates.length === 0) throw new Error('영상 페이지에서 자막 정보를 찾지 못했습니다');
+
+        var playerData = null;
+        var tracks = [];
+        var sawCaptionsFieldAnywhere = false;
+        var lastPlayabilityStatus = null;
+
+        for(var ci=0; ci<candidates.length; ci++){
+          var cand = candidates[ci];
+          var parsed;
+          try{ parsed = JSON.parse(cand.json); }
+          catch(e){ debugLog('후보[' + ci + '] (길이 ' + cand.length + ') 파싱 실패: ' + e.message, 'warn'); continue; }
+
+          var hasCaptionsField = parsed.hasOwnProperty('captions');
+          if(hasCaptionsField) sawCaptionsFieldAnywhere = true;
+          if(parsed.playabilityStatus) lastPlayabilityStatus = parsed.playabilityStatus;
+
+          var t = (parsed.captions &&
+                    parsed.captions.playerCaptionsTracklistRenderer &&
+                    parsed.captions.playerCaptionsTracklistRenderer.captionTracks) || [];
+          debugLog('후보[' + ci + '] 길이=' + cand.length + ', 최상위 키=' + Object.keys(parsed).length +
+                    ', captions필드=' + hasCaptionsField + ', 트랙수=' + t.length);
+
+          if(t.length > 0){
+            playerData = parsed;
+            tracks = t;
+            debugLog('후보[' + ci + ']를 사용합니다 (자막 트랙 발견)');
+            break;
+          }
+          if(!playerData) playerData = parsed; // keep the first parseable one for diagnostics if nothing better is found
         }
-        var tracks = (playerData.captions &&
-                       playerData.captions.playerCaptionsTracklistRenderer &&
-                       playerData.captions.playerCaptionsTracklistRenderer.captionTracks) || [];
-        debugLog('발견된 자막 트랙 수: ' + tracks.length);
+
         tracks.forEach(function(t, idx){
           debugLog('  트랙[' + idx + ']: ' + (t.languageCode||'?') + ' / ' + (t.name && t.name.simpleText || '') + (t.kind==='asr' ? ' (자동생성)' : '') );
         });
-        if(tracks.length === 0) throw new Error('이 영상에는 자막이 없습니다 (captionTracks 비어있음)');
+
+        if(tracks.length === 0){
+          if(lastPlayabilityStatus){
+            debugLog('playabilityStatus: status=' + lastPlayabilityStatus.status +
+                      ', reason=' + (lastPlayabilityStatus.reason || '(없음)'));
+          }
+          if(!sawCaptionsFieldAnywhere){
+            throw new Error('captions 필드가 어떤 occurrence에도 없음 — 정적 HTML에 자막 메타데이터가 없는 것으로 보임 (클릭 시 별도 API로 로드되는 방식일 가능성)');
+          }
+          throw new Error('이 영상에는 자막이 없습니다 (모든 occurrence에서 captionTracks 비어있음)');
+        }
 
         showStatus('자막 ' + tracks.length + '개 언어를 내려받는 중입니다...', 'ok');
 
