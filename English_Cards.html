@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>표현 카드함 — 영어 핵심 패턴 400</title>
+<script>
+// Minimal, dependency-free bootstrap that registers a global error handler
+// BEFORE anything else on the page runs. Written in the most conservative
+// syntax possible (var, function keyword, no template literals) so that even
+// on an older/quirkier JS engine this block itself cannot fail to parse.
+// If the big app script below ever fails to parse or throws, this will still
+// catch it and show a visible banner instead of the page silently doing nothing.
+window.__showAppError = function(msg){
+  try{
+    var show = function(){
+      var bar = document.getElementById('errBanner');
+      if(!bar){
+        bar = document.createElement('div');
+        bar.id = 'errBanner';
+        bar.setAttribute('style', 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#8c3b3b;color:#fff;font-family:sans-serif;font-size:13px;padding:10px 14px;line-height:1.5;');
+        document.body.appendChild(bar);
+      }
+      bar.textContent = '문제가 발생했어요: ' + msg;
+    };
+    if(document.body){ show(); }
+    else{ document.addEventListener('DOMContentLoaded', show); }
+  } catch(e){ /* nothing more we can do */ }
+};
+window.onerror = function(message, source, lineno, colno){
+  var loc = '';
+  if(source){ loc = ' (' + source.split('/').pop() + ':' + lineno + ':' + colno + ')'; }
+  window.__showAppError(message + loc);
+};
+// tiny, unobtrusive diagnostic marker so we can tell, just by looking at the
+// page, how far script execution actually got (useful for tracking down
+// device-specific issues without needing dev tools).
+window.__diag = function(text){
+  try{
+    var run = function(){
+      var d = document.getElementById('diagMarker');
+      if(!d){
+        d = document.createElement('div');
+        d.id = 'diagMarker';
+        d.setAttribute('style', 'position:fixed;bottom:2px;right:6px;z-index:99998;font-family:monospace;font-size:9px;color:#00000055;pointer-events:none;');
+        document.body.appendChild(d);
+      }
+      d.textContent = text;
+    };
+    if(document.body){ run(); }
+    else{ document.addEventListener('DOMContentLoaded', run); }
+  } catch(e){ /* ignore */ }
+};
+window.__diag('diag: bootstrap loaded');
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;700;900&family=Noto+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper: #efe8d6;
+    --paper-deep: #e6dcc3;
+    --card: #fbf8f0;
+    --ink: #2a2118;
+    --ink-soft: #6b5f4f;
+    --line: #d8cba9;
+    --rust: #a85327;
+    --rust-deep: #8a4420;
+    --sage: #4f6b52;
+    --sage-deep: #3c5340;
+    --wine: #8c3b3b;
+    --wine-deep: #712f2f;
+    --gold: #b8893c;
+    --shadow: rgba(42, 33, 24, 0.18);
+  }
+
+  *{ box-sizing: border-box; }
+
+  html, body{
+    margin:0; padding:0; min-height:100%;
+  }
+
+  body{
+    background:
+      radial-gradient(ellipse at top left, rgba(184,137,60,0.10), transparent 55%),
+      radial-gradient(ellipse at bottom right, rgba(79,107,82,0.08), transparent 55%),
+      var(--paper);
+    background-attachment: fixed;
+    color: var(--ink);
+    font-family: 'Noto Sans KR', sans-serif;
+    min-height: 100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* faint paper grain / ruled texture */
+  body::before{
+    content:"";
+    position:fixed; inset:0;
+    pointer-events:none;
+    background-image: repeating-linear-gradient(
+        0deg, rgba(107,95,79,0.045) 0px, rgba(107,95,79,0.045) 1px,
+        transparent 1px, transparent 34px
+      );
+    z-index:0;
+  }
+
+  .app{
+    position:relative;
+    z-index:1;
+    width:100%;
+    max-width: 560px;
+    min-height:100vh;
+    padding: 18px 18px 40px;
+    display:flex;
+    flex-direction:column;
+  }
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding: 6px 2px 18px;
+  }
+
+  .back-btn{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    background:none;
+    border:none;
+    color: var(--ink-soft);
+    font-family:'Noto Sans KR', sans-serif;
+    font-size:14px;
+    font-weight:500;
+    cursor:pointer;
+    padding:8px 10px 8px 2px;
+    border-radius:6px;
+    visibility:hidden;
+    transition: color .15s ease;
+  }
+  .back-btn.show{ visibility:visible; }
+  .back-btn:hover{ color: var(--rust-deep); }
+  .back-btn svg{ width:16px; height:16px; }
+
+  .brand-mark{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    letter-spacing:0.14em;
+    color: var(--ink-soft);
+    text-transform:uppercase;
+    opacity:0.7;
+  }
+
+  main{ flex:1; display:flex; flex-direction:column; }
+
+  .screen{ display:none; flex-direction:column; flex:1; }
+  .screen.active{ display:flex; }
+
+  /* =========================================================
+     HOME SCREEN
+     ========================================================= */
+
+  .home-hero{
+    text-align:center;
+    padding: 14px 6px 26px;
+  }
+
+  .home-hero .eyebrow{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    letter-spacing:0.22em;
+    color: var(--rust-deep);
+    text-transform:uppercase;
+    margin-bottom:10px;
+  }
+
+  .home-hero h1{
+    font-family:'Noto Serif KR', serif;
+    font-weight:900;
+    font-size: 34px;
+    line-height:1.25;
+    margin:0 0 10px;
+    color: var(--ink);
+  }
+
+  .home-hero p{
+    font-size:14.5px;
+    color: var(--ink-soft);
+    margin:0;
+    line-height:1.6;
+  }
+
+  /* stacked card-catalog visual */
+  .card-stack{
+    position:relative;
+    height: 128px;
+    margin: 6px auto 30px;
+    width: 100%;
+    max-width: 320px;
+  }
+  .stack-card{
+    position:absolute;
+    inset:0;
+    background: var(--card);
+    border:1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 10px 22px var(--shadow);
+  }
+  .stack-card::before{
+    content:"";
+    position:absolute;
+    top:14px; bottom:14px; left:34px;
+    width:1px;
+    background: var(--line);
+  }
+  .stack-card .hole{
+    position:absolute; left:16px; top:50%;
+    transform:translateY(-50%);
+    width:9px; height:9px; border-radius:50%;
+    background: var(--paper);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .stack-card.c1{ transform: rotate(-6deg) translate(-6px, 6px); z-index:1; opacity:0.75;}
+  .stack-card.c2{ transform: rotate(4deg) translate(8px, 3px); z-index:2; opacity:0.9;}
+  .stack-card.c3{
+    z-index:3;
+    display:flex; align-items:center; padding: 0 22px 0 46px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:13px; color: var(--ink-soft);
+  }
+  .stack-card.c3 span{ font-style:italic; }
+
+  .field-block{
+    background: var(--card);
+    border:1px solid var(--line);
+    border-radius: 14px;
+    padding: 20px 20px 22px;
+    box-shadow: 0 8px 20px var(--shadow);
+  }
+
+  .field-label{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    letter-spacing:0.14em;
+    text-transform:uppercase;
+    color: var(--ink-soft);
+    display:block;
+    margin-bottom:10px;
+  }
+
+  .select-wrap{
+    position:relative;
+    margin-bottom:18px;
+  }
+  select{
+    appearance:none;
+    -webkit-appearance:none;
+    width:100%;
+    font-family:'Noto Sans KR', sans-serif;
+    font-size:16px;
+    font-weight:500;
+    color: var(--ink);
+    background: var(--paper);
+    border:1.5px solid var(--line);
+    border-radius:10px;
+    padding: 13px 40px 13px 14px;
+    cursor:pointer;
+    transition: border-color .15s ease;
+  }
+  select:focus{ outline: none; border-color: var(--rust); }
+  select:focus-visible{ outline: 2px solid var(--rust); outline-offset:2px; }
+  .select-wrap::after{
+    content:"";
+    position:absolute;
+    right:16px; top:50%;
+    width:9px; height:9px;
+    border-right:2px solid var(--ink-soft);
+    border-bottom:2px solid var(--ink-soft);
+    transform: translateY(-65%) rotate(45deg);
+    pointer-events:none;
+  }
+
+  .btn{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    width:100%;
+    font-family:'Noto Sans KR', sans-serif;
+    font-weight:700;
+    font-size:16px;
+    padding: 15px 18px;
+    border-radius: 10px;
+    border: none;
+    cursor:pointer;
+    transition: transform .1s ease, box-shadow .15s ease, background .15s ease;
+  }
+  .btn:active{ transform: translateY(1px); }
+  .btn:focus-visible{ outline: 2px solid var(--ink); outline-offset:2px; }
+
+  .btn-primary{
+    background: var(--rust);
+    color: #fbf3e8;
+    box-shadow: 0 6px 16px rgba(168,83,39,0.35);
+  }
+  .btn-primary:hover{ background: var(--rust-deep); }
+
+  .btn-secondary{
+    background: transparent;
+    color: var(--ink);
+    border: 1.5px solid var(--line);
+  }
+  .btn-secondary:hover{ border-color: var(--ink-soft); }
+
+  .btn-row{ display:flex; gap:10px; margin-top:12px; }
+  .btn-row .btn{ flex:1; }
+
+  .btn-stack{
+    flex-direction:column;
+    gap:2px;
+    padding-top:12px;
+    padding-bottom:12px;
+  }
+  .btn-stack .btn-main{ font-size:16px; font-weight:700; }
+  .btn-stack .btn-sub{
+    font-size:12px;
+    font-weight:500;
+    opacity:0.85;
+    font-family:'Noto Sans KR', sans-serif;
+  }
+
+  /* =========================================================
+     QUIZ SCREEN
+     ========================================================= */
+
+  .progress-row{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    margin-bottom:14px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    color: var(--ink-soft);
+  }
+  .progress-row .cat-chip{
+    background: rgba(184,137,60,0.14);
+    color: var(--rust-deep);
+    padding: 4px 10px;
+    border-radius:999px;
+    font-weight:600;
+    letter-spacing:0.02em;
+  }
+
+  .card-panel{
+    position:relative;
+    background: var(--card);
+    border:1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 12px 28px var(--shadow);
+    padding: 30px 22px 26px;
+    margin-top: 6px;
+  }
+
+  .card-tab{
+    position:absolute;
+    top:-14px; left:22px;
+    background: var(--gold);
+    color:#2a2118;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    font-weight:600;
+    letter-spacing:0.06em;
+    padding: 5px 12px;
+    border-radius: 4px 4px 8px 8px;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.18);
+  }
+
+  .quiz-question{
+    font-size:13px;
+    color: var(--ink-soft);
+    margin: 6px 0 16px;
+  }
+
+  .pattern-text{
+    font-family:'IBM Plex Mono', monospace;
+    font-size: 21px;
+    font-weight:600;
+    line-height:1.5;
+    color: var(--ink);
+    padding-bottom:18px;
+    margin-bottom:20px;
+    border-bottom: 1px dashed var(--line);
+  }
+  .pattern-text .slot{
+    color: var(--rust-deep);
+    font-style:italic;
+  }
+
+  .options{
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+
+  .option{
+    display:flex;
+    align-items:flex-start;
+    gap:12px;
+    text-align:left;
+    background: var(--paper);
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    padding: 13px 14px;
+    cursor:pointer;
+    font-family:'Noto Sans KR', sans-serif;
+    transition: border-color .12s ease, background .12s ease, transform .1s ease;
+  }
+  .option:hover{ border-color: var(--rust); background: #f4ecd8; }
+  .option:active{ transform: translateY(1px); }
+  .option:focus-visible{ outline: 2px solid var(--rust); outline-offset:2px; }
+
+  .option .letter{
+    flex:none;
+    width:24px; height:24px;
+    border-radius:50%;
+    background: var(--card);
+    border:1.5px solid var(--line);
+    display:flex; align-items:center; justify-content:center;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    font-weight:700;
+    color: var(--ink-soft);
+  }
+
+  .option .opt-text{ flex:1; }
+  .option .opt-situation{
+    font-size:14.5px;
+    font-weight:500;
+    color: var(--ink);
+    margin-bottom:3px;
+  }
+  .option .opt-vibe{
+    font-size:13.5px;
+    color: var(--ink-soft);
+  }
+
+  /* =========================================================
+     RESULT SCREEN
+     ========================================================= */
+
+  .stamp{
+    display:inline-flex;
+    align-items:center;
+    gap:10px;
+    align-self:flex-start;
+    padding: 9px 18px;
+    border-radius: 999px;
+    border: 2.5px solid currentColor;
+    font-family:'Noto Serif KR', serif;
+    font-weight:900;
+    font-size:16px;
+    letter-spacing:0.02em;
+    transform: rotate(-3deg);
+    margin-bottom: 18px;
+  }
+  .stamp.correct{ color: var(--sage-deep); background: rgba(79,107,82,0.08); }
+  .stamp.wrong{ color: var(--wine-deep); background: rgba(140,59,59,0.08); }
+  .stamp svg{ width:18px; height:18px; }
+
+  .result-pattern{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:19px;
+    font-weight:600;
+    color: var(--ink);
+    margin-bottom: 14px;
+    line-height:1.5;
+  }
+
+  .result-row{
+    display:flex;
+    gap:10px;
+    margin-bottom:10px;
+    font-size:14px;
+    line-height:1.55;
+  }
+  .result-row .rlabel{
+    flex:none;
+    width:64px;
+    color: var(--ink-soft);
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    letter-spacing:0.06em;
+    padding-top:2px;
+    text-transform:uppercase;
+  }
+  .result-row .rval{ color: var(--ink); font-weight:500; }
+
+  .example-block{
+    margin-top: 16px;
+    padding: 16px 16px 16px 18px;
+    background: var(--paper);
+    border-left: 3px solid var(--rust);
+    border-radius: 0 10px 10px 0;
+    font-size: 14.5px;
+    line-height:1.65;
+    color: var(--ink);
+  }
+  .example-block .ex-label{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    letter-spacing:0.1em;
+    text-transform:uppercase;
+    color: var(--rust-deep);
+    display:block;
+    margin-bottom:6px;
+  }
+
+  .your-pick{
+    font-size:13px;
+    color: var(--ink-soft);
+    margin-top:14px;
+    padding-top:14px;
+    border-top: 1px dashed var(--line);
+  }
+  .your-pick b{ color: var(--ink); font-weight:600; }
+
+  #summaryHeadline{ font-size: 44px; }
+
+  .no-wrong{
+    text-align:center;
+    padding: 18px 4px;
+    color: var(--ink-soft);
+    font-size:14px;
+  }
+
+  .wrong-item{
+    padding: 14px 0;
+    border-bottom: 1px dashed var(--line);
+  }
+  .wrong-item:last-child{ border-bottom:none; }
+
+  .wrong-item .wi-head{
+    display:flex;
+    align-items:baseline;
+    gap:8px;
+    margin-bottom:6px;
+  }
+  .wrong-item .wi-no{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    color: var(--ink-soft);
+    flex:none;
+  }
+  .wrong-item .wi-pattern{
+    font-family:'IBM Plex Mono', monospace;
+    font-weight:600;
+    font-size:15.5px;
+    color: var(--ink);
+  }
+  .wrong-item .wi-pattern .slot{ color: var(--rust-deep); font-style:italic; }
+
+  .wrong-item .wi-meaning{
+    font-size:13.5px;
+    color: var(--ink-soft);
+    margin-bottom:6px;
+  }
+  .wrong-item .wi-meaning b{ color: var(--ink); font-weight:600; }
+
+  .wrong-item .wi-mypick{
+    font-size:12.5px;
+    color: var(--wine-deep);
+    margin-bottom:6px;
+  }
+
+  .wrong-item .wi-example{
+    font-size:13px;
+    color: var(--ink);
+    background: var(--paper);
+    border-left: 2.5px solid var(--rust);
+    padding: 8px 10px;
+    border-radius: 0 8px 8px 0;
+    line-height:1.5;
+  }
+
+  footer.hint{
+    text-align:center;
+    font-size:12px;
+    color: var(--ink-soft);
+    opacity:0.65;
+    margin-top:22px;
+  }
+
+  @media (max-width: 400px){
+    .home-hero h1{ font-size:28px; }
+    .pattern-text{ font-size:18px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="topbar">
+    <button class="back-btn" id="backBtn" aria-label="처음으로" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      처음으로
+    </button>
+    <span class="brand-mark">표현 카드함</span>
+  </div>
+
+  <main>
+    <!-- ============ HOME ============ -->
+    <section class="screen active" id="screen-home">
+      <div class="home-hero">
+        <div class="eyebrow">Pattern Flashcards</div>
+        <h1>영어 핵심 패턴<br>카드함</h1>
+        <p>카테고리를 고르고 카드를 뽑아<br>상황과 뜻을 맞혀보세요.</p>
+      </div>
+
+      <div class="card-stack" aria-hidden="true">
+        <div class="stack-card c1"><div class="hole"></div></div>
+        <div class="stack-card c2"><div class="hole"></div></div>
+        <div class="stack-card c3"><div class="hole"></div><span>"Long time no see!"</span></div>
+      </div>
+
+      <div class="field-block">
+        <label class="field-label" for="categorySelect">카테고리 선택</label>
+        <div class="select-wrap">
+          <select id="categorySelect"><option value="__ALL__">전체 (400)</option><option value="의견·생각">의견·생각 (10)</option><option value="요청·제안">요청·제안 (10)</option><option value="감정">감정 (10)</option><option value="시간·빈도">시간·빈도 (10)</option><option value="정도·강도">정도·강도 (10)</option><option value="비교">비교 (10)</option><option value="원인·이유">원인·이유 (10)</option><option value="허락·의무">허락·의무 (10)</option><option value="불확실·가능성">불확실·가능성 (10)</option><option value="동의·반대">동의·반대 (10)</option><option value="습관·루틴">습관·루틴 (10)</option><option value="난이도">난이도 (10)</option><option value="조언">조언 (10)</option><option value="놀람">놀람 (10)</option><option value="후회·소망">후회·소망 (10)</option><option value="불평">불평 (10)</option><option value="계획·의도">계획·의도 (10)</option><option value="결과">결과 (10)</option><option value="묘사·특징">묘사·특징 (10)</option><option value="기타 관용표현">기타 관용표현 (10)</option><option value="인사·소셜루틴">인사·소셜루틴 (10)</option><option value="감사·사과">감사·사과 (10)</option><option value="Wh-의문문">Wh-의문문 (10)</option><option value="Yes/No·확인 의문문">Yes/No·확인 의문문 (10)</option><option value="사실 서술·일반 진술">사실 서술·일반 진술 (10)</option><option value="스토리텔링 연결어">스토리텔링 연결어 (10)</option><option value="장소·길안내">장소·길안내 (10)</option><option value="숫자·수량·가격">숫자·수량·가격 (10)</option><option value="약속·일정">약속·일정 (10)</option><option value="전화·이메일">전화·이메일 (10)</option><option value="식당·쇼핑">식당·쇼핑 (10)</option><option value="회의·업무 업데이트">회의·업무 업데이트 (10)</option><option value="위로·공감">위로·공감 (10)</option><option value="소개·자기소개">소개·자기소개 (10)</option><option value="스몰토크 화제">스몰토크 화제 (10)</option><option value="대화 마무리">대화 마무리 (10)</option><option value="취향·선호">취향·선호 (10)</option><option value="상태·컨디션">상태·컨디션 (10)</option><option value="허가·캐주얼 거래">허가·캐주얼 거래 (10)</option><option value="칭찬·축하">칭찬·축하 (10)</option></select>
+        </div>
+        <button class="btn btn-primary" id="startBtn" type="button">카드 뽑기 시작</button>
+      </div>
+
+      <footer class="hint">객관식 3지선다 · 정답 확인 후 다음 카드로</footer>
+    </section>
+
+    <!-- ============ QUIZ ============ -->
+    <section class="screen" id="screen-quiz">
+      <div class="progress-row">
+        <span class="cat-chip" id="quizCat">전체</span>
+        <span id="quizProgress">0 / 0</span>
+        <span id="quizNo">No. 000</span>
+      </div>
+
+      <div class="card-panel">
+        <div class="card-tab">QUIZ</div>
+        <div class="quiz-question">이 표현은 언제, 어떤 뜻으로 쓸까요?</div>
+        <div class="pattern-text" id="patternText"></div>
+        <div class="options" id="optionsList"></div>
+      </div>
+    </section>
+
+    <!-- ============ RESULT ============ -->
+    <section class="screen" id="screen-result">
+      <div class="progress-row">
+        <span class="cat-chip" id="resultCat">전체</span>
+        <span id="resultProgress">0 / 0</span>
+        <span id="resultNo">No. 000</span>
+      </div>
+
+      <div class="card-panel">
+        <div class="card-tab" id="resultTab">RESULT</div>
+        <div class="stamp" id="stampBox"></div>
+        <div class="result-pattern" id="resultPattern"></div>
+
+        <div class="result-row">
+          <span class="rlabel">상황</span>
+          <span class="rval" id="resultSituation"></span>
+        </div>
+        <div class="result-row">
+          <span class="rlabel">뜻</span>
+          <span class="rval" id="resultVibe"></span>
+        </div>
+
+        <div class="example-block">
+          <span class="ex-label">실전 예문</span>
+          <span id="resultExample"></span>
+        </div>
+
+        <div class="your-pick" id="yourPickBlock"></div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-secondary" id="retryBtn" type="button">다시 풀기</button>
+        <button class="btn btn-primary" id="nextBtn" type="button">다음 문제</button>
+      </div>
+    </section>
+
+    <!-- ============ SESSION SUMMARY ============ -->
+    <section class="screen" id="screen-summary">
+      <div class="home-hero" style="padding-top:6px;">
+        <div class="eyebrow">Session Complete</div>
+        <h1 id="summaryHeadline">10 / 10</h1>
+        <p id="summarySubline">전부 정답이에요. 완벽해요!</p>
+      </div>
+
+      <div class="field-block" id="wrongBlock" style="margin-bottom:16px;">
+        <span class="field-label">틀린 항목</span>
+        <div id="wrongList"></div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-secondary" id="summaryHomeBtn" type="button">처음으로</button>
+        <button class="btn btn-secondary" id="summaryRetryBtn" type="button">같은 카테고리 다시</button>
+      </div>
+      <button class="btn btn-primary btn-stack" id="summaryNextCatBtn" style="margin-top:10px;" type="button">
+        <span class="btn-main">다음 카테고리</span>
+        <span class="btn-sub" id="nextCatLabel"></span>
+      </button>
+    </section>
+  </main>
+</div>
+
+<script>
+if(window.__diag) window.__diag('diag: app script parsing...');
+const DATA = [{"no": "1", "cat": "의견·생각", "pattern": "I think [S+V].", "slot": "주어+동사", "situation": "의견을 말할 때", "vibe": "내 생각엔 ~야", "example": "I think it's a good idea. (내 생각엔 좋은 생각인 것 같아.)"}, {"no": "2", "cat": "의견·생각", "pattern": "In my opinion, [S+V].", "slot": "주어+동사", "situation": "격식있게 의견을 낼 때", "vibe": "제 생각으로는 ~", "example": "In my opinion, we should wait. (제 생각엔 기다려야 할 것 같아요.)"}, {"no": "3", "cat": "의견·생각", "pattern": "I guess [S+V].", "slot": "주어+동사", "situation": "확신 없이 추측할 때", "vibe": "아마 ~인 것 같아", "example": "I guess she's busy. (아마 걔 바쁜가봐.)"}, {"no": "4", "cat": "의견·생각", "pattern": "As I see it, [S+V].", "slot": "주어+동사", "situation": "내 관점을 강조할 때", "vibe": "내가 보기엔 ~", "example": "As I see it, the plan will fail. (내가 보기엔 그 계획 실패할 거야.)"}, {"no": "5", "cat": "의견·생각", "pattern": "I'm convinced that [S+V].", "slot": "주어+동사", "situation": "확신할 때", "vibe": "~라고 확신해", "example": "I'm convinced that he's lying. (걔 거짓말하는 거 확실해.)"}, {"no": "6", "cat": "의견·생각", "pattern": "It seems like [S+V].", "slot": "주어+동사", "situation": "겉보기로 판단할 때", "vibe": "~인 것 같아 보여", "example": "It seems like it's going to rain. (비 올 것 같아 보이네.)"}, {"no": "7", "cat": "의견·생각", "pattern": "I have a feeling that [S+V].", "slot": "주어+동사", "situation": "직감이 들 때", "vibe": "왠지 ~일 것 같은 느낌이야", "example": "I have a feeling that we'll win. (왠지 우리가 이길 것 같은 느낌이야.)"}, {"no": "8", "cat": "의견·생각", "pattern": "If you ask me, [S+V].", "slot": "주어+동사", "situation": "물어봤을 때 솔직한 의견 낼 때", "vibe": "내 생각을 말하자면", "example": "If you ask me, it's overpriced. (내 생각엔 너무 비싸.)"}, {"no": "9", "cat": "의견·생각", "pattern": "I take it that [S+V].", "slot": "주어+동사", "situation": "상황을 근거로 결론 내릴 때", "vibe": "~라는 얘기네", "example": "I take it that you're not coming. (안 온다는 얘기네.)"}, {"no": "10", "cat": "의견·생각", "pattern": "I'm not sure if [S+V].", "slot": "주어+동사", "situation": "확신이 없을 때", "vibe": "~인지 잘 모르겠어", "example": "I'm not sure if he'll show up. (걔가 올지 잘 모르겠어.)"}, {"no": "11", "cat": "요청·제안", "pattern": "Would you mind [V]ing?", "slot": "동사+ing", "situation": "정중하게 부탁할 때", "vibe": "~좀 해주실 수 있나요?", "example": "Would you mind closing the window? (창문 좀 닫아주실 수 있나요?)"}, {"no": "12", "cat": "요청·제안", "pattern": "Could you possibly [V]?", "slot": "동사원형", "situation": "조심스럽게 부탁할 때", "vibe": "혹시 ~해주실 수 있나요", "example": "Could you possibly help me? (혹시 저 좀 도와주실 수 있나요?)"}, {"no": "13", "cat": "요청·제안", "pattern": "Why don't we [V]?", "slot": "동사원형", "situation": "편하게 제안할 때", "vibe": "우리 ~하는 거 어때", "example": "Why don't we grab lunch? (우리 점심 먹으러 가는 거 어때?)"}, {"no": "14", "cat": "요청·제안", "pattern": "Let's [V], shall we?", "slot": "동사원형", "situation": "함께 하자고 확인할 때", "vibe": "~할까, 그럴까?", "example": "Let's get started, shall we? (시작할까, 그럴까?)"}, {"no": "15", "cat": "요청·제안", "pattern": "What do you say to [V]ing?", "slot": "동사+ing", "situation": "캐주얼하게 제안할 때", "vibe": "~하는 거 어때", "example": "What do you say to going hiking? (등산 가는 거 어때?)"}, {"no": "16", "cat": "요청·제안", "pattern": "I was wondering if you could [V].", "slot": "동사원형", "situation": "매우 정중하게 부탁할 때", "vibe": "혹시 ~해 주실 수 있는지 궁금해서요", "example": "I was wondering if you could send the file. (혹시 파일 좀 보내주실 수 있는지 궁금해서요.)"}, {"no": "17", "cat": "요청·제안", "pattern": "Do you think you could [V]?", "slot": "동사원형", "situation": "부드럽게 부탁할 때", "vibe": "~해줄 수 있을까?", "example": "Do you think you could lower your voice? (목소리 좀 낮춰줄 수 있을까?)"}, {"no": "18", "cat": "요청·제안", "pattern": "Mind if I [V]?", "slot": "동사원형", "situation": "허락을 구할 때", "vibe": "내가 ~해도 될까", "example": "Mind if I sit here? (여기 앉아도 될까요?)"}, {"no": "19", "cat": "요청·제안", "pattern": "I need you to [V].", "slot": "동사원형", "situation": "직접적으로 지시·요청할 때", "vibe": "~해줘야 해", "example": "I need you to finish this today. (오늘 이거 끝내줘야 해.)"}, {"no": "20", "cat": "요청·제안", "pattern": "Let me [V].", "slot": "동사원형", "situation": "내가 나서서 하겠다고 할 때", "vibe": "제가 ~할게요", "example": "Let me handle it. (제가 처리할게요.)"}, {"no": "21", "cat": "감정", "pattern": "I'm so into [ ].", "slot": "명사/동명사", "situation": "무언가에 푹 빠졌을 때", "vibe": "~에 완전 빠졌어", "example": "I'm so into this show. (나 이 드라마에 완전 빠졌어.)"}, {"no": "22", "cat": "감정", "pattern": "It drives me crazy when [S+V].", "slot": "주어+동사", "situation": "짜증나서 미칠 때", "vibe": "~할 때 진짜 미치겠어", "example": "It drives me crazy when he's late. (걔 늦을 때마다 진짜 미치겠어.)"}, {"no": "23", "cat": "감정", "pattern": "I'm dying to [V].", "slot": "동사원형", "situation": "너무 하고 싶을 때", "vibe": "~하고 싶어 죽겠어", "example": "I'm dying to see that movie. (그 영화 너무 보고 싶어 죽겠어.)"}, {"no": "24", "cat": "감정", "pattern": "I'm over the moon about [ ].", "slot": "명사", "situation": "매우 기쁠 때", "vibe": "~때문에 너무 행복해", "example": "I'm over the moon about the promotion. (승진 때문에 너무 행복해.)"}, {"no": "25", "cat": "감정", "pattern": "It breaks my heart to [V].", "slot": "동사원형", "situation": "마음이 아플 때", "vibe": "~하는 게 마음 아파", "example": "It breaks my heart to see him like this. (걔가 저런 모습인 걸 보니 마음이 아파.)"}, {"no": "26", "cat": "감정", "pattern": "I'm freaking out about [ ].", "slot": "명사", "situation": "불안하고 초조할 때", "vibe": "~때문에 완전 멘붕이야", "example": "I'm freaking out about the exam. (시험 때문에 완전 멘붕이야.)"}, {"no": "27", "cat": "감정", "pattern": "I couldn't care less about [ ].", "slot": "명사", "situation": "전혀 관심 없을 때", "vibe": "~따위 관심도 없어", "example": "I couldn't care less about his opinion. (걔 의견 따위 관심도 없어.)"}, {"no": "28", "cat": "감정", "pattern": "I'm thrilled to [V].", "slot": "동사원형", "situation": "매우 신날 때", "vibe": "~하게 되어 너무 신나", "example": "I'm thrilled to join the team. (팀에 합류하게 되어 너무 신나.)"}, {"no": "29", "cat": "감정", "pattern": "I'm fed up with [ ].", "slot": "명사/동명사", "situation": "지긋지긋할 때", "vibe": "~에 완전 질렸어", "example": "I'm fed up with his excuses. (걔 변명에 완전 질렸어.)"}, {"no": "30", "cat": "감정", "pattern": "I get butterflies when [S+V].", "slot": "주어+동사", "situation": "설렐 때", "vibe": "~할 때 설레", "example": "I get butterflies when I see her. (걔를 볼 때 설레.)"}, {"no": "31", "cat": "시간·빈도", "pattern": "Every now and then, [S+V].", "slot": "주어+동사", "situation": "가끔 일어나는 일을 말할 때", "vibe": "가끔씩 ~해", "example": "Every now and then, I go for a walk. (가끔씩 산책을 가.)"}, {"no": "32", "cat": "시간·빈도", "pattern": "I haven't [p.p.] in ages.", "slot": "과거분사", "situation": "오랫동안 안 한 일을 말할 때", "vibe": "진짜 오랜만에 ~해(안 해)", "example": "I haven't seen him in ages. (걔 진짜 오랜만에 봐.)"}, {"no": "33", "cat": "시간·빈도", "pattern": "It's about time [S+V].", "slot": "주어+동사", "situation": "이제서야 할 때가 됐을 때", "vibe": "이제 ~할 때가 됐지", "example": "It's about time you got a haircut. (이제 머리 자를 때가 됐지.)"}, {"no": "34", "cat": "시간·빈도", "pattern": "By the time [S+V], [S+V].", "slot": "주어+동사", "situation": "어떤 시점이 되면 벌어질 일", "vibe": "~할 때쯤이면 ~할 거야", "example": "By the time you arrive, I'll be done. (네가 도착할 때쯤이면 나 끝나 있을 거야.)"}, {"no": "35", "cat": "시간·빈도", "pattern": "I used to [V].", "slot": "동사원형", "situation": "예전엔 했지만 지금은 안 하는 일", "vibe": "예전엔 ~하곤 했어", "example": "I used to play the guitar. (예전엔 기타 치곤 했어.)"}, {"no": "36", "cat": "시간·빈도", "pattern": "Right off the bat, [S+V].", "slot": "주어+동사", "situation": "시작하자마자 바로 벌어질 때", "vibe": "시작하자마자 바로 ~했어", "example": "Right off the bat, he made a mistake. (시작하자마자 바로 실수했어.)"}, {"no": "37", "cat": "시간·빈도", "pattern": "Once in a while, [S+V].", "slot": "주어+동사", "situation": "아주 가끔 일어날 때", "vibe": "아주 가끔 ~해", "example": "Once in a while, we eat out. (아주 가끔 외식을 해.)"}, {"no": "38", "cat": "시간·빈도", "pattern": "I'm about to [V].", "slot": "동사원형", "situation": "막 하려는 참일 때", "vibe": "막 ~하려던 참이야", "example": "I'm about to leave. (막 나가려던 참이야.)"}, {"no": "39", "cat": "시간·빈도", "pattern": "From now on, [S+V].", "slot": "주어+동사", "situation": "지금부터 앞으로의 일", "vibe": "이제부터는 ~할 거야", "example": "From now on, I'll be more careful. (이제부터는 더 조심할게.)"}, {"no": "40", "cat": "시간·빈도", "pattern": "Sooner or later, [S+V].", "slot": "주어+동사", "situation": "언젠가는 결국 벌어질 일", "vibe": "조만간(언젠가는) ~할 거야", "example": "Sooner or later, the truth will come out. (조만간 진실이 밝혀질 거야.)"}, {"no": "41", "cat": "정도·강도", "pattern": "It's not that [adj].", "slot": "형용사", "situation": "생각보다 그 정도는 아닐 때", "vibe": "그렇게 ~하진 않아", "example": "It's not that expensive. (그렇게 비싸진 않아.)"}, {"no": "42", "cat": "정도·강도", "pattern": "[S+V] to the point where [S+V].", "slot": "주어+동사", "situation": "정도가 심해서 결과가 날 때", "vibe": "~할 정도로 심해", "example": "He talks to the point where it's annoying. (걔는 짜증날 정도로 말이 많아.)"}, {"no": "43", "cat": "정도·강도", "pattern": "I'm kind of [adj].", "slot": "형용사", "situation": "애매하게 어느 정도 그런 상태일 때", "vibe": "좀 ~한 것 같아", "example": "I'm kind of tired. (나 좀 피곤한 것 같아.)"}, {"no": "44", "cat": "정도·강도", "pattern": "It's way too [adj].", "slot": "형용사", "situation": "정도가 너무 지나칠 때", "vibe": "너무너무 ~해", "example": "It's way too loud. (완전 너무 시끄러워.)"}, {"no": "45", "cat": "정도·강도", "pattern": "[S+V] a bit too much.", "slot": "동사", "situation": "조금 과했을 때", "vibe": "좀 지나치게 ~했어", "example": "I ate a bit too much. (좀 과식했어.)"}, {"no": "46", "cat": "정도·강도", "pattern": "I'm barely [ ]ing.", "slot": "동명사", "situation": "겨우겨우 하고 있을 때", "vibe": "겨우 ~하고 있어", "example": "I'm barely keeping up. (겨우 따라가고 있어.)"}, {"no": "47", "cat": "정도·강도", "pattern": "It couldn't be more [adj].", "slot": "형용사", "situation": "최상급으로 강조할 때", "vibe": "이보다 더 ~할 순 없어", "example": "It couldn't be more obvious. (이보다 더 명확할 순 없어.)"}, {"no": "48", "cat": "정도·강도", "pattern": "[S+V] more than anything.", "slot": "동사", "situation": "무엇보다도 그것을 원할 때", "vibe": "무엇보다 ~해", "example": "I want this more than anything. (무엇보다 이걸 원해.)"}, {"no": "49", "cat": "정도·강도", "pattern": "I'm somewhat [adj] about [ ].", "slot": "형용사+명사", "situation": "다소 어떤 감정 상태일 때", "vibe": "~에 대해 다소 ~해", "example": "I'm somewhat worried about the results. (결과에 대해 다소 걱정돼.)"}, {"no": "50", "cat": "정도·강도", "pattern": "It's the least [S] could do.", "slot": "주어", "situation": "최소한의 도리일 때", "vibe": "그게 ~가 할 수 있는 최소한이야", "example": "It's the least I could do. (그게 내가 할 수 있는 최소한이야.)"}, {"no": "51", "cat": "비교", "pattern": "[A] is nothing compared to [B].", "slot": "명사", "situation": "비교가 안 될 정도로 차이날 때", "vibe": "~은 ~에 비하면 아무것도 아니야", "example": "This is nothing compared to last year. (이건 작년에 비하면 아무것도 아니야.)"}, {"no": "52", "cat": "비교", "pattern": "The more [S+V], the more [S+V].", "slot": "주어+동사", "situation": "비례해서 커지는 관계일 때", "vibe": "~할수록 더 ~해", "example": "The more I think about it, the more confused I get. (생각할수록 더 헷갈려.)"}, {"no": "53", "cat": "비교", "pattern": "[A] is far better than [B].", "slot": "명사", "situation": "확실히 더 나을 때", "vibe": "~이 ~보다 훨씬 나아", "example": "This plan is far better than the old one. (이 계획이 예전 것보다 훨씬 나아.)"}, {"no": "54", "cat": "비교", "pattern": "Unlike [A], [B] [V].", "slot": "명사+동사", "situation": "대조를 나타낼 때", "vibe": "~와 달리 ~는 ~해", "example": "Unlike me, she loves spicy food. (나와 달리 걔는 매운 음식을 좋아해.)"}, {"no": "55", "cat": "비교", "pattern": "[A] and [B] are like night and day.", "slot": "명사", "situation": "완전히 다를 때", "vibe": "~와 ~는 완전 딴판이야", "example": "The two brothers are like night and day. (그 두 형제는 완전 딴판이야.)"}, {"no": "56", "cat": "비교", "pattern": "Compared to [ ], [S+V].", "slot": "명사", "situation": "무언가와 비교했을 때", "vibe": "~에 비하면 ~해", "example": "Compared to before, things are much better. (예전에 비하면 훨씬 나아졌어.)"}, {"no": "57", "cat": "비교", "pattern": "[S] would rather [V] than [V].", "slot": "동사원형", "situation": "둘 중 선호를 말할 때", "vibe": "~하느니 차라리 ~할래", "example": "I would rather walk than drive. (운전하느니 차라리 걸을래.)"}, {"no": "58", "cat": "비교", "pattern": "There's no comparison between [A] and [B].", "slot": "명사", "situation": "비교가 불가할 때", "vibe": "~와 ~는 비교가 안 돼", "example": "There's no comparison between the two restaurants. (그 두 식당은 비교가 안 돼.)"}, {"no": "59", "cat": "비교", "pattern": "[A] just doesn't measure up to [B].", "slot": "명사", "situation": "기대에 못 미칠 때", "vibe": "~이 ~에는 못 미쳐", "example": "This copy just doesn't measure up to the original. (이 복제품은 원본에는 못 미쳐.)"}, {"no": "60", "cat": "비교", "pattern": "If anything, [S+V].", "slot": "주어+동사", "situation": "오히려 반대로 강조할 때", "vibe": "오히려(굳이 말하자면) ~해", "example": "If anything, it got worse. (오히려 더 나빠졌어.)"}, {"no": "61", "cat": "원인·이유", "pattern": "[S+V], which is why [S+V].", "slot": "주어+동사", "situation": "원인과 결과를 이을 때", "vibe": "~해서 그래서 ~한 거야", "example": "He was late, which is why we missed the train. (걔가 늦어서 그래서 우리가 기차를 놓친 거야.)"}, {"no": "62", "cat": "원인·이유", "pattern": "Due to [ ], [S+V].", "slot": "명사", "situation": "격식있게 원인을 설명할 때", "vibe": "~때문에 ~했어", "example": "Due to the storm, the flight was delayed. (폭풍 때문에 비행기가 지연됐어.)"}, {"no": "63", "cat": "원인·이유", "pattern": "[S+V], so [S+V].", "slot": "주어+동사", "situation": "캐주얼하게 원인-결과를 말할 때", "vibe": "~해서 ~했어", "example": "It was raining, so we stayed home. (비가 와서 우리는 집에 있었어.)"}, {"no": "64", "cat": "원인·이유", "pattern": "The reason [S+V] is that [S+V].", "slot": "주어+동사", "situation": "이유를 명확히 설명할 때", "vibe": "~한 이유는 ~때문이야", "example": "The reason I'm late is that traffic was bad. (내가 늦은 이유는 차가 막혀서야.)"}, {"no": "65", "cat": "원인·이유", "pattern": "Thanks to [ ], [S+V].", "slot": "명사", "situation": "긍정적인 원인을 말할 때", "vibe": "~덕분에 ~했어", "example": "Thanks to your help, we finished on time. (네 도움 덕분에 제시간에 끝냈어.)"}, {"no": "66", "cat": "원인·이유", "pattern": "On account of [ ], [S+V].", "slot": "명사", "situation": "격식있게 이유를 설명할 때", "vibe": "~을 이유로 ~했어", "example": "On account of illness, he couldn't attend. (아파서 그는 참석하지 못했어.)"}, {"no": "67", "cat": "원인·이유", "pattern": "[S+V] because of how [adj] [S] was.", "slot": "형용사", "situation": "어떤 상태 때문에 결과가 났을 때", "vibe": "너무 ~해서 ~했어", "example": "I left early because of how tired I was. (너무 피곤해서 일찍 나왔어.)"}, {"no": "68", "cat": "원인·이유", "pattern": "Given that [S+V], [S+V].", "slot": "주어+동사", "situation": "조건을 고려했을 때", "vibe": "~라는 걸 고려하면, ~해", "example": "Given that it's late, let's call it a day. (늦었으니까 오늘은 여기까지 하자.)"}, {"no": "69", "cat": "원인·이유", "pattern": "That explains why [S+V].", "slot": "주어+동사", "situation": "이유가 밝혀졌을 때", "vibe": "그래서 ~였구나", "example": "That explains why he didn't answer. (그래서 걔가 전화 안 받았구나.)"}, {"no": "70", "cat": "원인·이유", "pattern": "[S+V] as a result of [ ].", "slot": "명사", "situation": "격식있게 결과를 서술할 때", "vibe": "~의 결과로 ~했어", "example": "Sales dropped as a result of the recall. (리콜의 결과로 매출이 떨어졌어.)"}, {"no": "71", "cat": "허락·의무", "pattern": "I'm supposed to [V].", "slot": "동사원형", "situation": "원래 하기로 되어 있는 일", "vibe": "원래 ~하기로 되어 있어", "example": "I'm supposed to meet him at 5. (원래 5시에 걔 만나기로 되어 있어.)"}, {"no": "72", "cat": "허락·의무", "pattern": "I have no choice but to [V].", "slot": "동사원형", "situation": "어쩔 수 없이 해야 할 때", "vibe": "~할 수밖에 없어", "example": "I have no choice but to cancel. (취소할 수밖에 없어.)"}, {"no": "73", "cat": "허락·의무", "pattern": "You're not allowed to [V].", "slot": "동사원형", "situation": "금지 사항을 알릴 때", "vibe": "~하면 안 돼", "example": "You're not allowed to park here. (여기 주차하면 안 돼요.)"}, {"no": "74", "cat": "허락·의무", "pattern": "I'm obligated to [V].", "slot": "동사원형", "situation": "의무적으로 해야 할 때", "vibe": "~해야 할 의무가 있어", "example": "I'm obligated to report this. (이걸 보고해야 할 의무가 있어.)"}, {"no": "75", "cat": "허락·의무", "pattern": "There's no need to [V].", "slot": "동사원형", "situation": "할 필요 없다고 말할 때", "vibe": "~할 필요 없어", "example": "There's no need to apologize. (사과할 필요 없어.)"}, {"no": "76", "cat": "허락·의무", "pattern": "You'd better [V].", "slot": "동사원형", "situation": "강하게 권유·경고할 때", "vibe": "~하는 게 좋을 거야", "example": "You'd better hurry up. (서두르는 게 좋을 거야.)"}, {"no": "77", "cat": "허락·의무", "pattern": "I'm not allowed to [V].", "slot": "동사원형", "situation": "내가 금지되어 있을 때", "vibe": "나 ~하면 안 돼", "example": "I'm not allowed to drink alcohol. (나 술 마시면 안 돼.)"}, {"no": "78", "cat": "허락·의무", "pattern": "It's mandatory to [V].", "slot": "동사원형", "situation": "필수적이라고 할 때", "vibe": "~는 필수야", "example": "It's mandatory to wear a seatbelt. (안전벨트 착용은 필수야.)"}, {"no": "79", "cat": "허락·의무", "pattern": "I'm free to [V] if I want.", "slot": "동사원형", "situation": "자유롭게 할 수 있을 때", "vibe": "원하면 ~해도 돼", "example": "I'm free to leave if I want. (원하면 가도 돼.)"}, {"no": "80", "cat": "허락·의무", "pattern": "I'm bound to [V].", "slot": "동사원형", "situation": "반드시 그렇게 될 것 같을 때", "vibe": "~할 수밖에 없어(그렇게 될 거야)", "example": "It's bound to happen eventually. (결국엔 그렇게 될 수밖에 없어.)"}, {"no": "81", "cat": "불확실·가능성", "pattern": "[S+V] might as well [V].", "slot": "동사원형", "situation": "이왕 이렇게 된 거일 때", "vibe": "이왕 이렇게 된 거 ~하는 게 낫겠어", "example": "We might as well leave now. (이왕 이렇게 된 거 지금 가는 게 낫겠어.)"}, {"no": "82", "cat": "불확실·가능성", "pattern": "There's a chance that [S+V].", "slot": "주어+동사", "situation": "가능성이 있을 때", "vibe": "~할 가능성이 있어", "example": "There's a chance that it'll snow. (눈이 올 가능성이 있어.)"}, {"no": "83", "cat": "불확실·가능성", "pattern": "I doubt that [S+V].", "slot": "주어+동사", "situation": "그럴 것 같지 않을 때", "vibe": "~일 것 같지 않아", "example": "I doubt that he'll come. (걔가 올 것 같지 않아.)"}, {"no": "84", "cat": "불확실·가능성", "pattern": "[S+V] is bound to [V].", "slot": "동사원형", "situation": "거의 확실히 그럴 때", "vibe": "~는 분명 ~할 거야", "example": "This is bound to fail. (이건 분명 실패할 거야.)"}, {"no": "85", "cat": "불확실·가능성", "pattern": "Chances are [S+V].", "slot": "주어+동사", "situation": "아마도 그럴 확률이 높을 때", "vibe": "아마 ~일 확률이 높아", "example": "Chances are he forgot. (아마 걔가 깜빡했을 확률이 높아.)"}, {"no": "86", "cat": "불확실·가능성", "pattern": "I can't tell if [S+V].", "slot": "주어+동사", "situation": "판단이 안 설 때", "vibe": "~인지 아닌지 모르겠어", "example": "I can't tell if she's joking. (걔가 농담하는 건지 모르겠어.)"}, {"no": "87", "cat": "불확실·가능성", "pattern": "It's likely that [S+V].", "slot": "주어+동사", "situation": "확률이 높을 때", "vibe": "~일 가능성이 높아", "example": "It's likely that prices will rise. (물가가 오를 가능성이 높아.)"}, {"no": "88", "cat": "불확실·가능성", "pattern": "There's no telling [S+V].", "slot": "주어+동사", "situation": "전혀 예측 불가할 때", "vibe": "~일지 전혀 알 수 없어", "example": "There's no telling what he'll do next. (걔가 다음에 뭘 할지 전혀 알 수 없어.)"}, {"no": "89", "cat": "불확실·가능성", "pattern": "[S+V], or so I heard.", "slot": "주어+동사", "situation": "들은 얘기를 확실치 않게 전할 때", "vibe": "~라고 들었는데(확실친 않아)", "example": "He got promoted, or so I heard. (걔 승진했다고 들었는데.)"}, {"no": "90", "cat": "불확실·가능성", "pattern": "I wouldn't be surprised if [S+V].", "slot": "주어+동사", "situation": "그래도 놀랍지 않을 때", "vibe": "~해도 별로 놀랍지 않을 것 같아", "example": "I wouldn't be surprised if he quit. (걔가 그만둬도 별로 놀랍지 않을 것 같아.)"}, {"no": "91", "cat": "동의·반대", "pattern": "I couldn't agree more.", "slot": "문장 독립 사용", "situation": "완전 동의할 때", "vibe": "완전 동감이야", "example": "You're totally right. I couldn't agree more. (완전 맞아. 완전 동감이야.)"}, {"no": "92", "cat": "동의·반대", "pattern": "I see where you're coming from, but [S+V].", "slot": "주어+동사", "situation": "이해는 하지만 반대 의견 낼 때", "vibe": "무슨 말인지 알겠는데, ~", "example": "I see where you're coming from, but I disagree. (무슨 말인지 알겠는데, 난 생각이 달라.)"}, {"no": "93", "cat": "동의·반대", "pattern": "That's a fair point, but [S+V].", "slot": "주어+동사", "situation": "일리는 있지만 다른 의견 낼 때", "vibe": "일리는 있는데, ~", "example": "That's a fair point, but it's not realistic. (일리는 있는데, 현실적이진 않아.)"}, {"no": "94", "cat": "동의·반대", "pattern": "I beg to differ.", "slot": "문장 독립 사용", "situation": "정중하게 반박할 때", "vibe": "제 생각은 좀 다른데요", "example": "I beg to differ on that matter. (그 문제에 대해선 제 생각이 좀 달라요.)"}, {"no": "95", "cat": "동의·반대", "pattern": "You have a point there.", "slot": "문장 독립 사용", "situation": "상대 말에 일리가 있다고 인정할 때", "vibe": "그거 일리 있네", "example": "You have a point there, actually. (사실 그거 일리 있네.)"}, {"no": "96", "cat": "동의·반대", "pattern": "I'm with you on that.", "slot": "문장 독립 사용", "situation": "그 부분은 동의할 때", "vibe": "그 부분은 나도 동의해", "example": "I'm with you on that one. (그 부분은 나도 동의해.)"}, {"no": "97", "cat": "동의·반대", "pattern": "Let's agree to disagree.", "slot": "문장 독립 사용", "situation": "서로 의견차를 인정하고 넘어갈 때", "vibe": "그냥 서로 의견 다른 걸로 하자", "example": "We're not going to agree, so let's agree to disagree. (어차피 안 맞을 것 같으니 그냥 각자 생각대로 하자.)"}, {"no": "98", "cat": "동의·반대", "pattern": "That's exactly my point.", "slot": "문장 독립 사용", "situation": "상대가 내가 하려던 말을 했을 때", "vibe": "그게 바로 내가 하려던 말이야", "example": "That's exactly my point! (그게 바로 내가 하려던 말이야!)"}, {"no": "99", "cat": "동의·반대", "pattern": "I can't say I agree with [ ].", "slot": "명사", "situation": "완곡하게 반대할 때", "vibe": "~에는 동의하기 어려워", "example": "I can't say I agree with this decision. (이 결정엔 동의하기 어려워.)"}, {"no": "100", "cat": "동의·반대", "pattern": "You took the words right out of my mouth.", "slot": "문장 독립 사용", "situation": "상대가 내 생각을 그대로 말했을 때", "vibe": "내가 하려던 말을 그대로 하네", "example": "You took the words right out of my mouth. (내가 하려던 말을 그대로 하네.)"}, {"no": "101", "cat": "습관·루틴", "pattern": "I make it a point to [V].", "slot": "동사원형", "situation": "의식적으로 챙기는 습관일 때", "vibe": "꼭 ~하려고 신경 써", "example": "I make it a point to exercise daily. (매일 운동하려고 꼭 신경 써.)"}, {"no": "102", "cat": "습관·루틴", "pattern": "I tend to [V].", "slot": "동사원형", "situation": "경향이 있을 때", "vibe": "~하는 경향이 있어", "example": "I tend to overthink things. (나는 생각을 너무 많이 하는 경향이 있어.)"}, {"no": "103", "cat": "습관·루틴", "pattern": "It's become a habit of mine to [V].", "slot": "동사원형", "situation": "습관이 되어버렸을 때", "vibe": "~하는 게 내 습관이 됐어", "example": "It's become a habit of mine to check my phone. (핸드폰 확인하는 게 습관이 됐어.)"}, {"no": "104", "cat": "습관·루틴", "pattern": "I never fail to [V].", "slot": "동사원형", "situation": "항상 빠짐없이 하는 일일 때", "vibe": "항상 빼놓지 않고 ~해", "example": "I never fail to lock the door. (항상 문 잠그는 걸 빼놓지 않아.)"}, {"no": "105", "cat": "습관·루틴", "pattern": "More often than not, [S+V].", "slot": "주어+동사", "situation": "대체로 그런 경우가 많을 때", "vibe": "대체로(십중팔구) ~해", "example": "More often than not, he's right. (대체로 걔 말이 맞아.)"}, {"no": "106", "cat": "습관·루틴", "pattern": "I'm in the habit of [ ]ing.", "slot": "동명사", "situation": "습관적으로 하는 일일 때", "vibe": "~하는 습관이 있어", "example": "I'm in the habit of waking up early. (일찍 일어나는 습관이 있어.)"}, {"no": "107", "cat": "습관·루틴", "pattern": "As a rule, [S+V].", "slot": "주어+동사", "situation": "원칙적으로 그렇게 하는 경우", "vibe": "원칙적으로 ~해", "example": "As a rule, I don't lend money. (원칙적으로 돈은 안 빌려줘.)"}, {"no": "108", "cat": "습관·루틴", "pattern": "Without fail, [S+V].", "slot": "주어+동사", "situation": "예외 없이 항상 그럴 때", "vibe": "어김없이 ~해", "example": "Without fail, he calls me every morning. (걔는 어김없이 매일 아침 나한테 전화해.)"}, {"no": "109", "cat": "습관·루틴", "pattern": "I make a habit of [ ]ing.", "slot": "동명사", "situation": "습관을 들이려고 할 때", "vibe": "~하는 걸 습관으로 삼고 있어", "example": "I make a habit of reading before bed. (자기 전에 책 읽는 걸 습관으로 삼고 있어.)"}, {"no": "110", "cat": "습관·루틴", "pattern": "Nine times out of ten, [S+V].", "slot": "주어+동사", "situation": "거의 항상 그런 경우일 때", "vibe": "거의 십중팔구 ~해", "example": "Nine times out of ten, she's late. (걔는 십중팔구 늦어.)"}, {"no": "111", "cat": "난이도", "pattern": "I have a hard time [ ]ing.", "slot": "동명사", "situation": "어려움을 겪을 때", "vibe": "~하는 게 힘들어", "example": "I have a hard time saying no. (거절하는 게 힘들어.)"}, {"no": "112", "cat": "난이도", "pattern": "[ ] is a piece of cake.", "slot": "명사", "situation": "아주 쉬울 때", "vibe": "~는 식은 죽 먹기야", "example": "This test is a piece of cake. (이 시험은 식은 죽 먹기야.)"}, {"no": "113", "cat": "난이도", "pattern": "It's easier said than done.", "slot": "문장 독립 사용", "situation": "말은 쉬워도 행동은 어려울 때", "vibe": "말이야 쉽지(실제론 어려워)", "example": "Losing weight is easier said than done. (살 빼는 게 말이야 쉽지.)"}, {"no": "114", "cat": "난이도", "pattern": "I struggle to [V].", "slot": "동사원형", "situation": "힘들게 애쓸 때", "vibe": "~하려고 애쓰고 있어", "example": "I struggle to focus these days. (요즘 집중하려고 애쓰고 있어.)"}, {"no": "115", "cat": "난이도", "pattern": "There's no way I can [V].", "slot": "동사원형", "situation": "절대 못할 때", "vibe": "도저히 ~할 수가 없어", "example": "There's no way I can finish this today. (오늘 이걸 도저히 끝낼 수가 없어.)"}, {"no": "116", "cat": "난이도", "pattern": "[ ] comes naturally to me.", "slot": "명사", "situation": "자연스럽게 잘하는 것일 때", "vibe": "~은 나한테는 자연스러운 일이야", "example": "Drawing comes naturally to me. (그림 그리는 건 나한테 자연스러운 일이야.)"}, {"no": "117", "cat": "난이도", "pattern": "I can manage to [V].", "slot": "동사원형", "situation": "어떻게든 해낼 수 있을 때", "vibe": "어떻게든 ~할 수 있어", "example": "I can manage to finish by Friday. (금요일까지는 어떻게든 끝낼 수 있어.)"}, {"no": "118", "cat": "난이도", "pattern": "It's next to impossible to [V].", "slot": "동사원형", "situation": "거의 불가능할 때", "vibe": "~하는 건 거의 불가능해", "example": "It's next to impossible to get a refund. (환불받는 건 거의 불가능해.)"}, {"no": "119", "cat": "난이도", "pattern": "I have no trouble [ ]ing.", "slot": "동명사", "situation": "쉽게 할 수 있을 때", "vibe": "~하는 데 전혀 어려움이 없어", "example": "I have no trouble understanding him. (걔 말 이해하는 데 전혀 어려움이 없어.)"}, {"no": "120", "cat": "난이도", "pattern": "[ ] is beyond me.", "slot": "명사", "situation": "도저히 이해가 안 될 때", "vibe": "~는 내 능력 밖이야(이해가 안 돼)", "example": "How he does it is beyond me. (걔가 어떻게 그러는지 이해가 안 돼.)"}, {"no": "121", "cat": "조언", "pattern": "If I were you, I would [V].", "slot": "동사원형", "situation": "조언할 때", "vibe": "내가 너라면 ~할 것 같아", "example": "If I were you, I would apologize first. (내가 너라면 먼저 사과할 것 같아.)"}, {"no": "122", "cat": "조언", "pattern": "You should give [ ] a try.", "slot": "명사", "situation": "해보라고 권할 때", "vibe": "~ 한번 해봐", "example": "You should give yoga a try. (요가 한번 해봐.)"}, {"no": "123", "cat": "조언", "pattern": "It wouldn't hurt to [V].", "slot": "동사원형", "situation": "해서 나쁠 것 없을 때", "vibe": "~해서 나쁠 거 없잖아", "example": "It wouldn't hurt to ask. (물어봐서 나쁠 거 없잖아.)"}, {"no": "124", "cat": "조언", "pattern": "Take it from me, [S+V].", "slot": "주어+동사", "situation": "경험자로서 조언할 때", "vibe": "내가 해봐서 아는데, ~", "example": "Take it from me, it's not worth it. (내가 해봐서 아는데, 그럴 가치 없어.)"}, {"no": "125", "cat": "조언", "pattern": "You might want to [V].", "slot": "동사원형", "situation": "부드럽게 권유할 때", "vibe": "~하는 게 좋을 것 같아", "example": "You might want to double-check that. (그거 다시 확인해보는 게 좋을 것 같아.)"}, {"no": "126", "cat": "조언", "pattern": "My advice would be to [V].", "slot": "동사원형", "situation": "격식있게 조언할 때", "vibe": "내 조언은 ~하라는 거야", "example": "My advice would be to save more. (내 조언은 더 저축하라는 거야.)"}, {"no": "127", "cat": "조언", "pattern": "Whatever you do, don't [V].", "slot": "동사원형", "situation": "절대 하지 말라고 강조할 때", "vibe": "무슨 일이 있어도 ~하지는 마", "example": "Whatever you do, don't give up. (무슨 일이 있어도 포기하지는 마.)"}, {"no": "128", "cat": "조언", "pattern": "It's worth [ ]ing.", "slot": "동명사", "situation": "해볼 가치가 있을 때", "vibe": "~해볼 만한 가치가 있어", "example": "It's worth considering. (고려해볼 만한 가치가 있어.)"}, {"no": "129", "cat": "조언", "pattern": "You'd be better off [ ]ing.", "slot": "동명사", "situation": "그렇게 하는 게 더 나을 때", "vibe": "~하는 게 더 나을 거야", "example": "You'd be better off renting instead of buying. (사는 것보다 렌트하는 게 더 나을 거야.)"}, {"no": "130", "cat": "조언", "pattern": "Trust me, [S+V].", "slot": "주어+동사", "situation": "내 말을 믿으라고 할 때", "vibe": "내 말 믿어, ~", "example": "Trust me, it'll work out. (내 말 믿어, 잘 될 거야.)"}, {"no": "131", "cat": "놀람", "pattern": "I couldn't believe my eyes when [S+V].", "slot": "주어+동사", "situation": "눈으로 보고도 못 믿을 때", "vibe": "~했을 때 내 눈을 의심했어", "example": "I couldn't believe my eyes when I saw the bill. (청구서를 봤을 때 내 눈을 의심했어.)"}, {"no": "132", "cat": "놀람", "pattern": "Out of nowhere, [S+V].", "slot": "주어+동사", "situation": "갑자기 예상치 못하게 벌어질 때", "vibe": "갑자기 뜬금없이 ~했어", "example": "Out of nowhere, he apologized. (갑자기 뜬금없이 걔가 사과했어.)"}, {"no": "133", "cat": "놀람", "pattern": "I was caught off guard by [ ].", "slot": "명사", "situation": "방심하다 놀랐을 때", "vibe": "~에 완전 허를 찔렸어", "example": "I was caught off guard by the question. (그 질문에 완전 허를 찔렸어.)"}, {"no": "134", "cat": "놀람", "pattern": "Who would have thought that [S+V]?", "slot": "주어+동사", "situation": "전혀 예상 못했을 때", "vibe": "~일 줄 누가 생각이나 했겠어?", "example": "Who would have thought that he'd win? (걔가 이길 줄 누가 생각이나 했겠어?)"}, {"no": "135", "cat": "놀람", "pattern": "It came as a shock to [ ] that [S+V].", "slot": "주어+동사", "situation": "충격적인 소식을 받았을 때", "vibe": "~라는 게 ~에게 충격이었어", "example": "It came as a shock to us that she quit. (걔가 그만뒀다는 게 우리에게 충격이었어.)"}, {"no": "136", "cat": "놀람", "pattern": "I never expected [ ].", "slot": "명사", "situation": "전혀 예상 못했을 때", "vibe": "~는 전혀 예상 못했어", "example": "I never expected this outcome. (이런 결과는 전혀 예상 못했어.)"}, {"no": "137", "cat": "놀람", "pattern": "To my surprise, [S+V].", "slot": "주어+동사", "situation": "놀랍게도 그럴 때", "vibe": "놀랍게도 ~했어", "example": "To my surprise, it worked. (놀랍게도 효과가 있었어.)"}, {"no": "138", "cat": "놀람", "pattern": "[S+V] took me by surprise.", "slot": "주어+동사", "situation": "갑작스러워서 놀랐을 때", "vibe": "~는 정말 놀라웠어(예상 밖이었어)", "example": "His resignation took me by surprise. (걔가 사직한 건 정말 놀라웠어.)"}, {"no": "139", "cat": "놀람", "pattern": "I did a double take when [S+V].", "slot": "주어+동사", "situation": "놀라서 다시 봤을 때", "vibe": "~를 보고 다시 한번 쳐다봤어", "example": "I did a double take when I saw the price. (가격을 보고 다시 한번 쳐다봤어.)"}, {"no": "140", "cat": "놀람", "pattern": "Believe it or not, [S+V].", "slot": "주어+동사", "situation": "믿기 힘들지만 사실일 때", "vibe": "믿기 힘들겠지만, ~", "example": "Believe it or not, I used to be shy. (믿기 힘들겠지만, 나 예전엔 내성적이었어.)"}, {"no": "141", "cat": "후회·소망", "pattern": "I wish I had [p.p.].", "slot": "과거분사", "situation": "과거에 못한 것을 후회할 때", "vibe": "~했었더라면 좋았을 텐데", "example": "I wish I had studied harder. (더 열심히 공부했었더라면 좋았을 텐데.)"}, {"no": "142", "cat": "후회·소망", "pattern": "If only [S+V].", "slot": "주어+동사", "situation": "아쉬움을 강하게 표현할 때", "vibe": "~였다면 얼마나 좋았을까", "example": "If only I had known sooner. (좀 더 일찍 알았더라면 얼마나 좋았을까.)"}, {"no": "143", "cat": "후회·소망", "pattern": "I regret [ ]ing.", "slot": "동명사", "situation": "후회할 때", "vibe": "~한 걸 후회해", "example": "I regret saying that. (그 말 한 걸 후회해.)"}, {"no": "144", "cat": "후회·소망", "pattern": "I should have [p.p.].", "slot": "과거분사", "situation": "했어야 했는데 안 한 것", "vibe": "~했어야 했는데", "example": "I should have called first. (먼저 전화했어야 했는데.)"}, {"no": "145", "cat": "후회·소망", "pattern": "I shouldn't have [p.p.].", "slot": "과거분사", "situation": "하지 말았어야 했는데 한 것", "vibe": "~하지 말았어야 했는데", "example": "I shouldn't have eaten that. (그거 먹지 말았어야 했는데.)"}, {"no": "146", "cat": "후회·소망", "pattern": "Looking back, I wish [S+V].", "slot": "주어+동사", "situation": "돌이켜보며 아쉬워할 때", "vibe": "돌이켜보면 ~했으면 좋았을 텐데", "example": "Looking back, I wish I had traveled more. (돌이켜보면 여행 더 다녔으면 좋았을 텐데.)"}, {"no": "147", "cat": "후회·소망", "pattern": "There's no use regretting [ ].", "slot": "명사/동명사", "situation": "후회해도 소용없다고 할 때", "vibe": "~해봐야 후회해도 소용없어", "example": "There's no use regretting the past. (지난 일 후회해봐야 소용없어.)"}, {"no": "148", "cat": "후회·소망", "pattern": "What's done is done.", "slot": "문장 독립 사용", "situation": "이미 벌어진 일을 받아들일 때", "vibe": "이미 벌어진 일이야(어쩔 수 없어)", "example": "What's done is done, let's move on. (이미 벌어진 일이야, 넘어가자.)"}, {"no": "149", "cat": "후회·소망", "pattern": "I can't help but wonder what if [S+V].", "slot": "주어+동사", "situation": "만약에 하고 자꾸 생각날 때", "vibe": "~였다면 어땠을지 자꾸 생각하게 돼", "example": "I can't help but wonder what if I had taken that job. (그 일자리를 받았다면 어땠을지 자꾸 생각하게 돼.)"}, {"no": "150", "cat": "후회·소망", "pattern": "In hindsight, [S+V].", "slot": "주어+동사", "situation": "지나고 보니 그럴 때", "vibe": "지나고 보니 ~였어", "example": "In hindsight, it was the right choice. (지나고 보니 옳은 선택이었어.)"}, {"no": "151", "cat": "불평", "pattern": "I'm sick and tired of [ ].", "slot": "명사/동명사", "situation": "지긋지긋해서 짜증날 때", "vibe": "~에 아주 진절머리가 나", "example": "I'm sick and tired of his complaints. (걔 불평에 아주 진절머리가 나.)"}, {"no": "152", "cat": "불평", "pattern": "What's the deal with [ ]?", "slot": "명사", "situation": "불만스럽게 물을 때", "vibe": "~는 도대체 왜 그러는 거야?", "example": "What's the deal with the slow service? (서비스는 도대체 왜 이렇게 느린 거야?)"}, {"no": "153", "cat": "불평", "pattern": "It's ridiculous that [S+V].", "slot": "주어+동사", "situation": "말도 안 된다고 느낄 때", "vibe": "~라는 게 말도 안 돼", "example": "It's ridiculous that we have to wait this long. (이렇게 오래 기다려야 한다는 게 말도 안 돼.)"}, {"no": "154", "cat": "불평", "pattern": "I have a bone to pick with [ ].", "slot": "명사", "situation": "따질 게 있을 때", "vibe": "~한테 따질 게 좀 있어", "example": "I have a bone to pick with you. (너한테 따질 게 좀 있어.)"}, {"no": "155", "cat": "불평", "pattern": "This is the last straw.", "slot": "문장 독립 사용", "situation": "더는 못 참을 정도로 한계일 때", "vibe": "이건 진짜 마지막 선을 넘은 거야", "example": "This is the last straw, I'm done. (이건 진짜 못 참겠다, 나 그만할래.)"}, {"no": "156", "cat": "불평", "pattern": "I can't believe [S+V].", "slot": "주어+동사", "situation": "어이없을 때", "vibe": "~라니 어이가 없네", "example": "I can't believe he said that. (걔가 그런 말을 했다니 어이가 없네.)"}, {"no": "157", "cat": "불평", "pattern": "Enough is enough.", "slot": "문장 독립 사용", "situation": "더 이상은 안 된다고 선언할 때", "vibe": "이제 그만 좀 해", "example": "Enough is enough, stop arguing. (이제 그만 좀 해, 그만 싸워.)"}, {"no": "158", "cat": "불평", "pattern": "[ ] is getting on my last nerve.", "slot": "명사", "situation": "인내심의 한계에 다다랐을 때", "vibe": "~때문에 진짜 미치겠어(한계야)", "example": "His attitude is getting on my last nerve. (걔 태도 때문에 진짜 미치겠어.)"}, {"no": "159", "cat": "불평", "pattern": "I'm not okay with [ ].", "slot": "명사/동명사", "situation": "받아들이기 힘든 상황일 때", "vibe": "~는 받아들일 수 없어", "example": "I'm not okay with this decision. (이 결정은 받아들일 수 없어.)"}, {"no": "160", "cat": "불평", "pattern": "Who do they think they are, [ ]ing?", "slot": "동명사", "situation": "어이없는 행동에 화날 때", "vibe": "자기가 뭐라고 ~하는 거야?", "example": "Who do they think they are, telling us what to do? (자기들이 뭐라고 우리한테 이래라저래라야?)"}, {"no": "161", "cat": "계획·의도", "pattern": "I'm planning on [ ]ing.", "slot": "동명사", "situation": "계획하고 있을 때", "vibe": "~할 계획이야", "example": "I'm planning on moving next year. (내년에 이사할 계획이야.)"}, {"no": "162", "cat": "계획·의도", "pattern": "I intend to [V].", "slot": "동사원형", "situation": "의도를 격식있게 밝힐 때", "vibe": "~할 생각이야(의도야)", "example": "I intend to finish this by tomorrow. (내일까지 이걸 끝낼 생각이야.)"}, {"no": "163", "cat": "계획·의도", "pattern": "I have every intention of [ ]ing.", "slot": "동명사", "situation": "확실히 그럴 의도가 있음을 강조할 때", "vibe": "반드시 ~할 생각이야", "example": "I have every intention of paying you back. (반드시 갚을 생각이야.)"}, {"no": "164", "cat": "계획·의도", "pattern": "My plan is to [V].", "slot": "동사원형", "situation": "계획을 명확히 말할 때", "vibe": "내 계획은 ~하는 거야", "example": "My plan is to save up and travel. (내 계획은 돈 모아서 여행 가는 거야.)"}, {"no": "165", "cat": "계획·의도", "pattern": "I'm set on [ ]ing.", "slot": "동명사", "situation": "마음을 확고히 굳혔을 때", "vibe": "~하기로 마음 굳혔어", "example": "I'm set on quitting my job. (일 그만두기로 마음 굳혔어.)"}, {"no": "166", "cat": "계획·의도", "pattern": "I'm leaning towards [ ]ing.", "slot": "동명사", "situation": "어느 쪽으로 기울고 있을 때", "vibe": "~하는 쪽으로 마음이 기울어", "example": "I'm leaning towards accepting the offer. (제안을 받아들이는 쪽으로 마음이 기울어.)"}, {"no": "167", "cat": "계획·의도", "pattern": "I have my heart set on [ ].", "slot": "명사", "situation": "정말 간절히 원할 때", "vibe": "~을 꼭 하고 싶어 마음 먹었어", "example": "I have my heart set on that house. (그 집을 꼭 사고 싶어 마음 먹었어.)"}, {"no": "168", "cat": "계획·의도", "pattern": "I'm gearing up for [ ].", "slot": "명사", "situation": "준비 중일 때", "vibe": "~을 준비하고 있어", "example": "I'm gearing up for the interview. (면접을 준비하고 있어.)"}, {"no": "169", "cat": "계획·의도", "pattern": "It's on my to-do list to [V].", "slot": "동사원형", "situation": "해야 할 일 목록에 있을 때", "vibe": "~하는 게 내 할 일 목록에 있어", "example": "It's on my to-do list to clean the garage. (차고 청소하는 게 내 할 일 목록에 있어.)"}, {"no": "170", "cat": "계획·의도", "pattern": "I'm holding off on [ ]ing.", "slot": "동명사", "situation": "잠시 보류하고 있을 때", "vibe": "~하는 걸 잠시 미뤄두고 있어", "example": "I'm holding off on buying a car. (차 사는 걸 잠시 미뤄두고 있어.)"}, {"no": "171", "cat": "결과", "pattern": "[S+V], which resulted in [ ].", "slot": "명사", "situation": "결과를 격식있게 설명할 때", "vibe": "~했고, 그 결과 ~됐어", "example": "The bridge collapsed, which resulted in traffic chaos. (다리가 무너졌고, 그 결과 교통 대란이 났어.)"}, {"no": "172", "cat": "결과", "pattern": "It ended up [ ]ing.", "slot": "동명사", "situation": "결국 그렇게 됐을 때", "vibe": "결국 ~하게 됐어", "example": "It ended up raining all day. (결국 하루종일 비가 왔어.)"}, {"no": "173", "cat": "결과", "pattern": "[S+V], and as a consequence, [S+V].", "slot": "주어+동사", "situation": "원인 결과를 명시적으로 말할 때", "vibe": "~했고, 그 여파로 ~했어", "example": "He lied, and as a consequence, lost their trust. (그가 거짓말을 했고, 그 여파로 신뢰를 잃었어.)"}, {"no": "174", "cat": "결과", "pattern": "One thing led to another, and [S+V].", "slot": "주어+동사", "situation": "일이 우연히 이어져서 결과가 났을 때", "vibe": "어쩌다 보니 일이 커져서 ~됐어", "example": "One thing led to another, and we ended up dating. (어쩌다 보니 우리는 사귀게 됐어.)"}, {"no": "175", "cat": "결과", "pattern": "[S+V] eventually led to [ ].", "slot": "명사", "situation": "결국 어떤 결과로 이어졌을 때", "vibe": "~은 결국 ~로 이어졌어", "example": "His hard work eventually led to success. (그의 노력은 결국 성공으로 이어졌어.)"}, {"no": "176", "cat": "결과", "pattern": "It all boils down to [ ].", "slot": "명사", "situation": "결국 핵심을 정리할 때", "vibe": "결국 다 ~로 귀결돼", "example": "It all boils down to money. (결국 다 돈 문제로 귀결돼.)"}, {"no": "177", "cat": "결과", "pattern": "Everything fell into place.", "slot": "문장 독립 사용", "situation": "모든 게 잘 맞아떨어졌을 때", "vibe": "모든 게 딱딱 맞아떨어졌어", "example": "After the meeting, everything fell into place. (회의 후 모든 게 딱딱 맞아떨어졌어.)"}, {"no": "178", "cat": "결과", "pattern": "[S+V] backfired.", "slot": "주어+동사", "situation": "의도와 반대로 역효과가 났을 때", "vibe": "~가 역효과를 냈어", "example": "His plan backfired badly. (그의 계획이 심하게 역효과를 냈어.)"}, {"no": "179", "cat": "결과", "pattern": "Things took a turn for the worse.", "slot": "문장 독립 사용", "situation": "상황이 더 나빠졌을 때", "vibe": "상황이 더 나쁜 쪽으로 흘러갔어", "example": "After the layoffs, things took a turn for the worse. (해고 이후 상황이 더 나빠졸어.)"}, {"no": "180", "cat": "결과", "pattern": "It paid off in the end.", "slot": "문장 독립 사용", "situation": "결국 보상을 받았을 때", "vibe": "결국엔 보람이 있었어", "example": "All that hard work paid off in the end. (그 모든 노력이 결국엔 보람이 있었어.)"}, {"no": "181", "cat": "묘사·특징", "pattern": "[ ] is second to none.", "slot": "명사", "situation": "최고라고 강조할 때", "vibe": "~는 최고야(누구에게도 안 뒤져)", "example": "Her work ethic is second to none. (걔의 직업윤리는 최고야.)"}, {"no": "182", "cat": "묘사·특징", "pattern": "[S] has a knack for [ ]ing.", "slot": "동명사", "situation": "재능이 있을 때", "vibe": "~에 재능이 있어", "example": "She has a knack for fixing things. (걔는 물건 고치는 데 재능이 있어.)"}, {"no": "183", "cat": "묘사·특징", "pattern": "[ ] leaves a lot to be desired.", "slot": "명사", "situation": "부족한 점이 많을 때", "vibe": "~는 많이 아쉬워(부족해)", "example": "The service leaves a lot to be desired. (서비스가 많이 아쉬워.)"}, {"no": "184", "cat": "묘사·특징", "pattern": "[S] is a cut above the rest.", "slot": "명사", "situation": "남들보다 월등할 때", "vibe": "~는 다른 것들보다 한 수 위야", "example": "This restaurant is a cut above the rest. (이 식당은 다른 곳보다 한 수 위야.)"}, {"no": "185", "cat": "묘사·특징", "pattern": "[S] is not exactly [adj].", "slot": "형용사", "situation": "돌려서 말할 때", "vibe": "~가 딱히 ~한 건 아니야", "example": "He's not exactly punctual. (걔가 딱히 시간을 잘 지키는 건 아니야.)"}, {"no": "186", "cat": "묘사·특징", "pattern": "[ ] is nothing to write home about.", "slot": "명사", "situation": "별로 특별하지 않을 때", "vibe": "~는 그다지 특별할 거 없어", "example": "The food was nothing to write home about. (음식은 그다지 특별할 게 없었어.)"}, {"no": "187", "cat": "묘사·특징", "pattern": "[ ] takes some getting used to.", "slot": "명사", "situation": "적응하는 데 시간이 걸릴 때", "vibe": "~는 적응하는 데 시간이 좀 걸려", "example": "The new system takes some getting used to. (새 시스템은 적응하는 데 시간이 좀 걸려.)"}, {"no": "188", "cat": "묘사·특징", "pattern": "[S] has a soft spot for [ ].", "slot": "명사", "situation": "특별히 좋아하는 게 있을 때", "vibe": "~에 대해 특별히 약해(좋아해)", "example": "I have a soft spot for stray cats. (나는 길고양이한테 약해.)"}, {"no": "189", "cat": "묘사·특징", "pattern": "[ ] is a far cry from [ ].", "slot": "명사", "situation": "기대와 많이 다를 때", "vibe": "~는 ~와는 완전 딴판이야", "example": "This apartment is a far cry from the pictures. (이 아파트는 사진이랑 완전 딴판이야.)"}, {"no": "190", "cat": "묘사·특징", "pattern": "[S] has what it takes to [V].", "slot": "동사원형", "situation": "자질이 충분할 때", "vibe": "~할 자질이 충분해", "example": "She has what it takes to succeed. (걔는 성공할 자질이 충분해.)"}, {"no": "191", "cat": "기타 관용표현", "pattern": "Long story short, [S+V].", "slot": "주어+동사", "situation": "요약해서 말할 때", "vibe": "짧게 말하면, ~", "example": "Long story short, we broke up. (짧게 말하면, 우리 헤어졌어.)"}, {"no": "192", "cat": "기타 관용표현", "pattern": "Speaking of [ ], [S+V].", "slot": "명사", "situation": "화제를 전환할 때", "vibe": "~ 얘기가 나와서 말인데", "example": "Speaking of food, are you hungry? (음식 얘기가 나와서 말인데, 배고파?)"}, {"no": "193", "cat": "기타 관용표현", "pattern": "Let's cut to the chase.", "slot": "문장 독립 사용", "situation": "본론으로 바로 들어갈 때", "vibe": "본론만 말할게", "example": "Let's cut to the chase and talk numbers. (본론만 말할게, 숫자 얘기하자.)"}, {"no": "194", "cat": "기타 관용표현", "pattern": "Not to change the subject, but [S+V].", "slot": "주어+동사", "situation": "화제를 살짝 돌릴 때", "vibe": "말 돌리는 건 아닌데, ~", "example": "Not to change the subject, but did you eat? (말 돌리는 건 아닌데, 밥 먹었어?)"}, {"no": "195", "cat": "기타 관용표현", "pattern": "To make a long story short, [S+V].", "slot": "주어+동사", "situation": "이야기를 요약할 때", "vibe": "긴 얘기 짧게 하자면, ~", "example": "To make a long story short, I quit. (긴 얘기 짧게 하자면, 나 그만뒀어.)"}, {"no": "196", "cat": "기타 관용표현", "pattern": "That said, [S+V].", "slot": "주어+동사", "situation": "앞서 말한 것과 대비되는 말 덧붙일 때", "vibe": "그렇긴 한데, ~", "example": "That said, I still think we should try. (그렇긴 한데, 그래도 시도해봐야 할 것 같아.)"}, {"no": "197", "cat": "기타 관용표현", "pattern": "At the end of the day, [S+V].", "slot": "주어+동사", "situation": "결국 가장 중요한 걸 말할 때", "vibe": "결국 중요한 건 ~야", "example": "At the end of the day, it's your decision. (결국 중요한 건 네 결정이야.)"}, {"no": "198", "cat": "기타 관용표현", "pattern": "For what it's worth, [S+V].", "slot": "주어+동사", "situation": "별 도움 안 될 수도 있지만 의견 낼 때", "vibe": "별거 아닐 수도 있지만, ~", "example": "For what it's worth, I think you did great. (별거 아닐 수도 있지만, 난 네가 잘했다고 생각해.)"}, {"no": "199", "cat": "기타 관용표현", "pattern": "All things considered, [S+V].", "slot": "주어+동사", "situation": "여러 요소를 종합했을 때", "vibe": "이것저것 다 고려하면, ~", "example": "All things considered, it wasn't a bad trip. (이것저것 다 고려하면, 나쁘지 않은 여행이었어.)"}, {"no": "200", "cat": "기타 관용표현", "pattern": "To put it bluntly, [S+V].", "slot": "주어+동사", "situation": "직설적으로 말할 때", "vibe": "직설적으로 말하면, ~", "example": "To put it bluntly, it's not good enough. (직설적으로 말하면, 충분하지 않아.)"}, {"no": "1", "cat": "인사·소셜루틴", "pattern": "Long time no see!", "slot": "문장 독립 사용", "situation": "오랜만에 만났을 때", "vibe": "오랜만이야!", "example": "Hey, long time no see! (야, 오랜만이야!)"}, {"no": "2", "cat": "인사·소셜루틴", "pattern": "How's it going?", "slot": "문장 독립 사용", "situation": "캐주얼하게 안부 물을 때", "vibe": "요즘 어때?", "example": "Hey, how's it going? (야, 요즘 어때?)"}, {"no": "3", "cat": "인사·소셜루틴", "pattern": "What have you been up to?", "slot": "문장 독립 사용", "situation": "근황을 물을 때", "vibe": "요즘 뭐하고 지내?", "example": "What have you been up to lately? (요즘 뭐하고 지내?)"}, {"no": "4", "cat": "인사·소셜루틴", "pattern": "Take care!", "slot": "문장 독립 사용", "situation": "헤어질 때 인사", "vibe": "잘 지내!/조심히 가!", "example": "See you later, take care! (다음에 봐, 잘 지내!)"}, {"no": "5", "cat": "인사·소셜루틴", "pattern": "Give my best to [ ].", "slot": "명사", "situation": "안부를 전해달라고 할 때", "vibe": "~에게 안부 전해줘", "example": "Give my best to your parents. (부모님께 안부 전해줘.)"}, {"no": "6", "cat": "인사·소셜루틴", "pattern": "It's been a while.", "slot": "문장 독립 사용", "situation": "한동안 못 만났을 때", "vibe": "오랜만이네", "example": "It's been a while since we talked. (우리 얘기한 지 오랜만이네.)"}, {"no": "7", "cat": "인사·소셜루틴", "pattern": "Nice to (finally) meet you.", "slot": "문장 독립 사용", "situation": "처음 만났을 때", "vibe": "(드디어) 만나서 반가워요", "example": "Nice to finally meet you in person. (드디어 직접 만나서 반가워요.)"}, {"no": "8", "cat": "인사·소셜루틴", "pattern": "Catch you later.", "slot": "문장 독립 사용", "situation": "캐주얼하게 헤어질 때", "vibe": "나중에 봐", "example": "Alright, catch you later. (그래, 나중에 봐.)"}, {"no": "9", "cat": "인사·소셜루틴", "pattern": "Let's keep in touch.", "slot": "문장 독립 사용", "situation": "연락하고 지내자고 할 때", "vibe": "연락하고 지내자", "example": "It was great seeing you, let's keep in touch. (만나서 좋았어, 연락하고 지내자.)"}, {"no": "10", "cat": "인사·소셜루틴", "pattern": "Say hi to [ ] for me.", "slot": "명사", "situation": "대신 안부를 전해달라고 할 때", "vibe": "~한테 대신 안부 전해줘", "example": "Say hi to your sister for me. (네 언니한테 대신 안부 전해줘.)"}, {"no": "11", "cat": "감사·사과", "pattern": "I really appreciate it.", "slot": "문장 독립 사용", "situation": "감사함을 강조할 때", "vibe": "진짜 고마워", "example": "Thanks for the help, I really appreciate it. (도와줘서 고마워, 진짜 고마워.)"}, {"no": "12", "cat": "감사·사과", "pattern": "I owe you one.", "slot": "문장 독립 사용", "situation": "신세를 졌다고 할 때", "vibe": "신세 졌네(나중에 갚을게)", "example": "Thanks for covering for me, I owe you one. (대신 해줘서 고마워, 신세 졌네.)"}, {"no": "13", "cat": "감사·사과", "pattern": "I'm sorry for [ ]ing.", "slot": "동명사", "situation": "구체적으로 사과할 때", "vibe": "~해서 미안해", "example": "I'm sorry for being late. (늦어서 미안해.)"}, {"no": "14", "cat": "감사·사과", "pattern": "It won't happen again.", "slot": "문장 독립 사용", "situation": "재발 방지를 약속할 때", "vibe": "다시는 이런 일 없을 거야", "example": "I apologize, it won't happen again. (죄송해요, 다시는 이런 일 없을 거예요.)"}, {"no": "15", "cat": "감사·사과", "pattern": "No worries at all.", "slot": "문장 독립 사용", "situation": "괜찮다고 안심시킬 때", "vibe": "전혀 신경 쓰지 마", "example": "No worries at all, it happens. (전혀 신경 쓰지 마, 그럴 수 있지.)"}, {"no": "16", "cat": "감사·사과", "pattern": "I can't thank you enough.", "slot": "문장 독립 사용", "situation": "감사함이 매우 클 때", "vibe": "뭐라 감사해야 할지 모르겠어", "example": "I can't thank you enough for this. (이거 정말 뭐라 감사해야 할지 모르겠어.)"}, {"no": "17", "cat": "감사·사과", "pattern": "My bad.", "slot": "문장 독립 사용", "situation": "캐주얼하게 잘못을 인정할 때", "vibe": "내 잘못이야/미안", "example": "Oh, my bad, I forgot. (아, 내 잘못이야, 깜빡했네.)"}, {"no": "18", "cat": "감사·사과", "pattern": "I didn't mean it that way.", "slot": "문장 독립 사용", "situation": "오해를 풀 때", "vibe": "그런 뜻으로 한 말은 아니었어", "example": "I'm sorry, I didn't mean it that way. (미안, 그런 뜻으로 한 말은 아니었어.)"}, {"no": "19", "cat": "감사·사과", "pattern": "Thanks for understanding.", "slot": "문장 독립 사용", "situation": "이해해줘서 고마울 때", "vibe": "이해해줘서 고마워", "example": "Thanks for understanding my situation. (내 상황 이해해줘서 고마워.)"}, {"no": "20", "cat": "감사·사과", "pattern": "I apologize for the inconvenience.", "slot": "문장 독립 사용", "situation": "격식있게 불편을 사과할 때", "vibe": "불편을 끼쳐드려 죄송합니다", "example": "I apologize for the inconvenience this caused. (이로 인한 불편을 끼쳐드려 죄송합니다.)"}, {"no": "21", "cat": "Wh-의문문", "pattern": "What made you [V]?", "slot": "동사원형", "situation": "이유를 물을 때", "vibe": "왜 ~하게 된 거야?", "example": "What made you change your mind? (왜 마음이 바뀐 거야?)"}, {"no": "22", "cat": "Wh-의문문", "pattern": "How did [ ] go?", "slot": "명사", "situation": "결과·경험을 물을 때", "vibe": "~ 어땠어?", "example": "How did the interview go? (면접 어땠어?)"}, {"no": "23", "cat": "Wh-의문문", "pattern": "What's it like to [V]?", "slot": "동사원형", "situation": "경험이 어떤지 물을 때", "vibe": "~하는 건 어때(어떤 느낌이야)?", "example": "What's it like to live abroad? (해외에서 사는 건 어때?)"}, {"no": "24", "cat": "Wh-의문문", "pattern": "How come [S+V]?", "slot": "주어+동사", "situation": "이유를 캐주얼하게 물을 때", "vibe": "어째서 ~야?", "example": "How come you didn't call me? (어째서 나한테 전화 안 했어?)"}, {"no": "25", "cat": "Wh-의문문", "pattern": "What's the point of [ ]ing?", "slot": "동명사", "situation": "의미·목적을 따질 때", "vibe": "~하는 게 무슨 의미가 있어?", "example": "What's the point of arguing? (싸우는 게 무슨 의미가 있어?)"}, {"no": "26", "cat": "Wh-의문문", "pattern": "Where do you stand on [ ]?", "slot": "명사", "situation": "입장을 물을 때", "vibe": "~에 대해 어떤 입장이야?", "example": "Where do you stand on this issue? (이 문제에 대해 어떤 입장이야?)"}, {"no": "27", "cat": "Wh-의문문", "pattern": "What do you make of [ ]?", "slot": "명사", "situation": "의견을 물을 때", "vibe": "~에 대해 어떻게 생각해?", "example": "What do you make of the new policy? (새 정책에 대해 어떻게 생각해?)"}, {"no": "28", "cat": "Wh-의문문", "pattern": "How long has it been since [S+V]?", "slot": "주어+동사", "situation": "시간 경과를 물을 때", "vibe": "~한 지 얼마나 됐어?", "example": "How long has it been since you moved? (이사한 지 얼마나 됐어?)"}, {"no": "29", "cat": "Wh-의문문", "pattern": "What's the hurry?", "slot": "문장 독립 사용", "situation": "서두르는 이유를 물을 때", "vibe": "뭐가 그렇게 급해?", "example": "What's the hurry? We have time. (뭐가 그렇게 급해? 시간 있어.)"}, {"no": "30", "cat": "Wh-의문문", "pattern": "Since when did [S+V]?", "slot": "주어+동사", "situation": "놀라며 언제부터인지 물을 때", "vibe": "언제부터 ~였던 거야?", "example": "Since when did you start liking coffee? (언제부터 커피 좋아했던 거야?)"}, {"no": "31", "cat": "Yes/No·확인 의문문", "pattern": "Are you up for [ ]ing?", "slot": "동명사", "situation": "할 의향이 있는지 물을 때", "vibe": "~할 마음 있어?", "example": "Are you up for a hike this weekend? (이번 주말에 등산 갈 마음 있어?)"}, {"no": "32", "cat": "Yes/No·확인 의문문", "pattern": "Isn't it [adj]?", "slot": "형용사", "situation": "동의를 구할 때", "vibe": "~하지 않아?", "example": "Isn't it a bit cold in here? (여기 좀 춥지 않아?)"}, {"no": "33", "cat": "Yes/No·확인 의문문", "pattern": "Did you happen to [V]?", "slot": "동사원형", "situation": "혹시나 하고 물을 때", "vibe": "혹시 ~했어?", "example": "Did you happen to see my keys? (혹시 내 열쇠 봤어?)"}, {"no": "34", "cat": "Yes/No·확인 의문문", "pattern": "You wouldn't happen to know [ ], would you?", "slot": "명사", "situation": "아주 조심스럽게 물을 때", "vibe": "혹시 ~ 아는 거 있어?", "example": "You wouldn't happen to know his number, would you? (혹시 걔 번호 아는 거 있어?)"}, {"no": "35", "cat": "Yes/No·확인 의문문", "pattern": "Shouldn't we [V]?", "slot": "동사원형", "situation": "해야 하지 않냐고 확인할 때", "vibe": "우리 ~해야 하지 않아?", "example": "Shouldn't we leave now? (우리 지금 가야 하지 않아?)"}, {"no": "36", "cat": "Yes/No·확인 의문문", "pattern": "Are we still on for [ ]?", "slot": "명사", "situation": "약속이 유효한지 확인할 때", "vibe": "~ 약속 아직 유효한 거지?", "example": "Are we still on for dinner tonight? (오늘 저녁 약속 아직 유효한 거지?)"}, {"no": "37", "cat": "Yes/No·확인 의문문", "pattern": "Right?", "slot": "문장 독립 사용", "situation": "동의를 짧게 구할 때", "vibe": "그렇지?", "example": "That was crazy, right? (그거 진짜 심했지, 그렇지?)"}, {"no": "38", "cat": "Yes/No·확인 의문문", "pattern": "You mean [ ]?", "slot": "명사", "situation": "되물어 확인할 때", "vibe": "~라는 말이야?", "example": "You mean the one from yesterday? (어제 그거 말하는 거야?)"}, {"no": "39", "cat": "Yes/No·확인 의문문", "pattern": "Is it just me, or [S+V]?", "slot": "주어+동사", "situation": "나만 그런지 확인할 때", "vibe": "나만 그런가, 아니면 ~야?", "example": "Is it just me, or is this room really hot? (나만 그런가, 아니면 이 방 진짜 더워?)"}, {"no": "40", "cat": "Yes/No·확인 의문문", "pattern": "Wouldn't it be better to [V]?", "slot": "동사원형", "situation": "더 나은 대안을 제안하며 확인할 때", "vibe": "~하는 게 더 낫지 않을까?", "example": "Wouldn't it be better to book in advance? (미리 예약하는 게 더 낫지 않을까?)"}, {"no": "41", "cat": "사실 서술·일반 진술", "pattern": "[S] tends to [V] on [ ].", "slot": "동사원형", "situation": "일반적인 경향을 서술할 때", "vibe": "~는 보통 ~에 ~해", "example": "Traffic tends to get bad on Fridays. (금요일엔 보통 차가 많이 막혀.)"}, {"no": "42", "cat": "사실 서술·일반 진술", "pattern": "[S] is known for [ ]ing.", "slot": "동명사", "situation": "잘 알려진 특징을 서술할 때", "vibe": "~는 ~으로 유명해", "example": "This area is known for its street food. (이 동네는 길거리 음식으로 유명해.)"}, {"no": "43", "cat": "사실 서술·일반 진술", "pattern": "It turns out that [S+V].", "slot": "주어+동사", "situation": "알고 보니 사실이 밝혀질 때", "vibe": "알고 보니 ~더라", "example": "It turns out that the store was closed. (알고 보니 가게가 문 닫았더라.)"}, {"no": "44", "cat": "사실 서술·일반 진술", "pattern": "[S] happens to be [ ].", "slot": "명사/형용사", "situation": "우연히 그런 상태·신분일 때", "vibe": "~가 마침 ~더라고", "example": "He happens to be my neighbor. (걔가 마침 우리 이웃이더라고.)"}, {"no": "45", "cat": "사실 서술·일반 진술", "pattern": "As far as [ ] goes, [S+V].", "slot": "명사", "situation": "특정 분야에 한정해서 말할 때", "vibe": "~에 관해서는, ~해", "example": "As far as pricing goes, it's reasonable. (가격에 관해서는 합리적이야.)"}, {"no": "46", "cat": "사실 서술·일반 진술", "pattern": "[S] is currently [ ]ing.", "slot": "동명사", "situation": "현재 진행 중인 상태를 서술할 때", "vibe": "~는 지금 ~하고 있어", "example": "The company is currently hiring. (그 회사는 지금 채용 중이야.)"}, {"no": "47", "cat": "사실 서술·일반 진술", "pattern": "There's something about [ ] that [S+V].", "slot": "명사", "situation": "뭔가 설명하기 애매한 특징일 때", "vibe": "~에는 뭔가 ~한 게 있어", "example": "There's something about this place that feels familiar. (이곳에는 뭔가 익숙한 느낌이 있어.)"}, {"no": "48", "cat": "사실 서술·일반 진술", "pattern": "[S] used to be [ ], but now [S+V].", "slot": "형용사/명사", "situation": "과거와 현재를 대조해서 서술할 때", "vibe": "예전엔 ~였는데 지금은 ~해", "example": "This used to be a small town, but now it's a city. (여긴 예전엔 작은 마을이었는데 지금은 도시야.)"}, {"no": "49", "cat": "사실 서술·일반 진술", "pattern": "What I mean is [S+V].", "slot": "주어+동사", "situation": "앞서 한 말을 풀어서 설명할 때", "vibe": "내 말은, ~라는 거야", "example": "What I mean is we need more time. (내 말은, 시간이 더 필요하다는 거야.)"}, {"no": "50", "cat": "사실 서술·일반 진술", "pattern": "The thing is, [S+V].", "slot": "주어+동사", "situation": "핵심·문제를 짚어 말할 때", "vibe": "문제는 말이야, ~", "example": "The thing is, we don't have the budget. (문제는 말이야, 예산이 없어.)"}, {"no": "51", "cat": "스토리텔링 연결어", "pattern": "To begin with, [S+V].", "slot": "주어+동사", "situation": "이야기를 시작할 때", "vibe": "우선, ~", "example": "To begin with, we arrived late. (우선, 우리는 늦게 도착했어.)"}, {"no": "52", "cat": "스토리텔링 연결어", "pattern": "Next thing I knew, [S+V].", "slot": "주어+동사", "situation": "순식간에 벌어진 일을 말할 때", "vibe": "정신 차려보니 ~하고 있더라", "example": "Next thing I knew, everyone was staring at me. (정신 차려보니 다들 날 쳐다보고 있더라.)"}, {"no": "53", "cat": "스토리텔링 연결어", "pattern": "Meanwhile, [S+V].", "slot": "주어+동사", "situation": "동시에 벌어진 다른 일을 말할 때", "vibe": "그 사이에, ~", "example": "Meanwhile, he was waiting outside. (그 사이에, 걔는 밖에서 기다리고 있었어.)"}, {"no": "54", "cat": "스토리텔링 연결어", "pattern": "After that, [S+V].", "slot": "주어+동사", "situation": "그 다음 벌어진 일을 말할 때", "vibe": "그 다음에, ~", "example": "After that, we went home. (그 다음에, 우리는 집에 갔어.)"}, {"no": "55", "cat": "스토리텔링 연결어", "pattern": "All of a sudden, [S+V].", "slot": "주어+동사", "situation": "갑자기 벌어진 일을 말할 때", "vibe": "갑자기, ~", "example": "All of a sudden, the lights went out. (갑자기 불이 꺼졌어.)"}, {"no": "56", "cat": "스토리텔링 연결어", "pattern": "By then, [S+V].", "slot": "주어+동사", "situation": "그때쯤엔 이미 그랬을 때", "vibe": "그때쯤엔 이미 ~였어", "example": "By then, it was too late. (그때쯤엔 이미 늦었었어.)"}, {"no": "57", "cat": "스토리텔링 연결어", "pattern": "To make matters worse, [S+V].", "slot": "주어+동사", "situation": "설상가상인 상황을 말할 때", "vibe": "설상가상으로 ~했어", "example": "To make matters worse, it started raining. (설상가상으로 비까지 내리기 시작했어.)"}, {"no": "58", "cat": "스토리텔링 연결어", "pattern": "In the end, [S+V].", "slot": "주어+동사", "situation": "이야기의 결말을 말할 때", "vibe": "결국에는, ~", "example": "In the end, everything worked out. (결국에는 다 잘 풀렸어.)"}, {"no": "59", "cat": "스토리텔링 연결어", "pattern": "At that point, [S+V].", "slot": "주어+동사", "situation": "이야기 속 특정 시점을 짚을 때", "vibe": "그 시점에, ~", "example": "At that point, I knew we were lost. (그 시점에, 우리가 길을 잃었다는 걸 알았어.)"}, {"no": "60", "cat": "스토리텔링 연결어", "pattern": "Little did I know [S+V].", "slot": "주어+동사", "situation": "그때는 몰랐던 사실을 회상할 때", "vibe": "그때는 ~라는 걸 전혀 몰랐어", "example": "Little did I know that would be our last conversation. (그때는 그게 우리 마지막 대화가 될 줄 전혀 몰랐어.)"}, {"no": "61", "cat": "장소·길안내", "pattern": "Go straight until you [V].", "slot": "동사원형", "situation": "방향을 안내할 때", "vibe": "~할 때까지 직진하세요", "example": "Go straight until you see the light. (신호등이 보일 때까지 직진하세요.)"}, {"no": "62", "cat": "장소·길안내", "pattern": "It's right around the corner.", "slot": "문장 독립 사용", "situation": "아주 가까울 때", "vibe": "바로 코앞이야", "example": "Don't worry, it's right around the corner. (걱정 마, 바로 코앞이야.)"}, {"no": "63", "cat": "장소·길안내", "pattern": "Take a left/right at [ ].", "slot": "명사", "situation": "특정 지점에서 방향을 전환할 때", "vibe": "~에서 좌/우회전하세요", "example": "Take a right at the second light. (두 번째 신호등에서 우회전하세요.)"}, {"no": "64", "cat": "장소·길안내", "pattern": "It's about a [ ]-minute walk from here.", "slot": "숫자", "situation": "도보 거리를 안내할 때", "vibe": "여기서 걸어서 ~분 정도야", "example": "It's about a ten-minute walk from here. (여기서 걸어서 10분 정도야.)"}, {"no": "65", "cat": "장소·길안내", "pattern": "You can't miss it.", "slot": "문장 독립 사용", "situation": "찾기 쉽다고 안심시킬 때", "vibe": "못 찾을 수가 없어(바로 보여)", "example": "Just look for the red sign, you can't miss it. (빨간 간판만 찾으면 돼, 바로 보여.)"}, {"no": "66", "cat": "장소·길안내", "pattern": "It's on the way to [ ].", "slot": "명사", "situation": "가는 길에 있다고 할 때", "vibe": "~가는 길에 있어", "example": "The bakery is on the way to the station. (빵집이 역 가는 길에 있어.)"}, {"no": "67", "cat": "장소·길안내", "pattern": "How far is it to [ ]?", "slot": "명사", "situation": "거리를 물을 때", "vibe": "~까지 얼마나 멀어?", "example": "How far is it to the airport? (공항까지 얼마나 멀어?)"}, {"no": "68", "cat": "장소·길안내", "pattern": "We're not far from [ ].", "slot": "명사", "situation": "목적지에서 가까움을 말할 때", "vibe": "우리 ~에서 멀지 않아", "example": "We're not far from the hotel now. (우리 지금 호텔에서 멀지 않아.)"}, {"no": "69", "cat": "장소·길안내", "pattern": "I'm a bit lost.", "slot": "문장 독립 사용", "situation": "길을 잃었을 때", "vibe": "나 길을 좀 잃었어", "example": "Sorry, I'm a bit lost, can you help? (죄송한데 저 길을 좀 잃었어요, 도와주실 수 있나요?)"}, {"no": "70", "cat": "장소·길안내", "pattern": "Just follow the signs to [ ].", "slot": "명사", "situation": "표지판을 따라가면 된다고 안내할 때", "vibe": "~ 표지판만 따라가세요", "example": "Just follow the signs to the exit. (출구 표지판만 따라가세요.)"}, {"no": "71", "cat": "숫자·수량·가격", "pattern": "It costs around [ ].", "slot": "숫자", "situation": "대략적인 가격을 말할 때", "vibe": "대략 ~ 정도 해", "example": "It costs around fifty dollars. (대략 50달러 정도 해.)"}, {"no": "72", "cat": "숫자·수량·가격", "pattern": "That'll be [ ] in total.", "slot": "숫자", "situation": "계산 총액을 말할 때", "vibe": "전부 합쳐서 ~예요", "example": "That'll be twenty dollars in total. (전부 합쳐서 20달러예요.)"}, {"no": "73", "cat": "숫자·수량·가격", "pattern": "I got it for [ ] off.", "slot": "숫자", "situation": "할인받은 가격을 말할 때", "vibe": "~ 할인받고 샀어", "example": "I got it for 30% off. (30% 할인받고 샀어.)"}, {"no": "74", "cat": "숫자·수량·가격", "pattern": "It's a bit out of my price range.", "slot": "문장 독립 사용", "situation": "예산을 초과할 때", "vibe": "이건 내 예산을 좀 넘어", "example": "This is nice, but it's a bit out of my price range. (좋긴 한데 내 예산을 좀 넘어.)"}, {"no": "75", "cat": "숫자·수량·가격", "pattern": "There are a handful of [ ].", "slot": "명사", "situation": "소수가 존재함을 말할 때", "vibe": "~가 몇 개 있어", "example": "There are a handful of good options. (괜찮은 선택지가 몇 개 있어.)"}, {"no": "76", "cat": "숫자·수량·가격", "pattern": "It comes to about [ ].", "slot": "숫자", "situation": "계산 결과가 대략 그 정도일 때", "vibe": "계산하면 대략 ~ 나와", "example": "The total comes to about a hundred dollars. (총액이 계산하면 대략 100달러 나와.)"}, {"no": "77", "cat": "숫자·수량·가격", "pattern": "I'll take two of these.", "slot": "문장 독립 사용", "situation": "물건 개수를 정해서 구매할 때", "vibe": "이거 두 개 살게요", "example": "I'll take two of these, please. (이거 두 개 주세요.)"}, {"no": "78", "cat": "숫자·수량·가격", "pattern": "Can I get a discount on [ ]?", "slot": "명사", "situation": "할인을 요청할 때", "vibe": "~ 할인 좀 받을 수 있을까요?", "example": "Can I get a discount on bulk orders? (대량 주문 시 할인 좀 받을 수 있을까요?)"}, {"no": "79", "cat": "숫자·수량·가격", "pattern": "It's worth every penny.", "slot": "문장 독립 사용", "situation": "돈값을 한다고 할 때", "vibe": "돈이 하나도 안 아까워", "example": "The trip was expensive, but it's worth every penny. (여행이 비쌌지만 돈이 하나도 안 아까워.)"}, {"no": "80", "cat": "숫자·수량·가격", "pattern": "I'm on a tight budget.", "slot": "문장 독립 사용", "situation": "예산이 빠듯할 때", "vibe": "나 지금 예산이 빠듯해", "example": "I'd love to go, but I'm on a tight budget. (가고 싶지만 지금 예산이 빠듯해.)"}, {"no": "81", "cat": "약속·일정", "pattern": "Does [ ] work for you?", "slot": "명사", "situation": "시간·장소 제안 후 괜찮은지 물을 때", "vibe": "~ 괜찮아?", "example": "Does 3 PM work for you? (오후 3시 괜찮아?)"}, {"no": "82", "cat": "약속·일정", "pattern": "I have a prior commitment.", "slot": "문장 독립 사용", "situation": "선약이 있을 때", "vibe": "나 선약이 있어", "example": "I'd love to, but I have a prior commitment. (가고 싶은데 선약이 있어.)"}, {"no": "83", "cat": "약속·일정", "pattern": "Can we push it back to [ ]?", "slot": "명사", "situation": "시간을 미루자고 할 때", "vibe": "~로 미룰 수 있을까?", "example": "Can we push it back to next week? (다음 주로 미룰 수 있을까?)"}, {"no": "84", "cat": "약속·일정", "pattern": "Let's pencil it in for [ ].", "slot": "명사", "situation": "잠정적으로 일정을 잡을 때", "vibe": "일단 ~로 잡아두자", "example": "Let's pencil it in for Friday. (일단 금요일로 잡아두자.)"}, {"no": "85", "cat": "약속·일정", "pattern": "I'll pencil you in.", "slot": "문장 독립 사용", "situation": "상대와의 일정을 임시로 확정할 때", "vibe": "일단 시간 잡아둘게", "example": "Sure, I'll pencil you in for 2 PM. (그래, 오후 2시로 일단 잡아둘게.)"}, {"no": "86", "cat": "약속·일정", "pattern": "Something came up.", "slot": "문장 독립 사용", "situation": "갑자기 일이 생겼을 때", "vibe": "갑자기 일이 생겼어", "example": "Sorry, something came up and I can't make it. (미안, 갑자기 일이 생겨서 못 갈 것 같아.)"}, {"no": "87", "cat": "약속·일정", "pattern": "I'll get back to you on [ ].", "slot": "명사", "situation": "나중에 확답을 주겠다고 할 때", "vibe": "~는 나중에 다시 알려줄게", "example": "I'll get back to you on the schedule. (일정은 나중에 다시 알려줄게.)"}, {"no": "88", "cat": "약속·일정", "pattern": "Can we reschedule for [ ]?", "slot": "명사", "situation": "일정을 재조정하자고 할 때", "vibe": "~로 일정 다시 잡을 수 있을까?", "example": "Can we reschedule for Monday? (월요일로 일정 다시 잡을 수 있을까?)"}, {"no": "89", "cat": "약속·일정", "pattern": "I've got a lot on my plate this week.", "slot": "문장 독립 사용", "situation": "이번 주 바쁠 때", "vibe": "이번 주에 할 일이 산더미야", "example": "Sorry, I've got a lot on my plate this week. (미안, 이번 주에 할 일이 산더미야.)"}, {"no": "90", "cat": "약속·일정", "pattern": "Let's touch base on [ ] later.", "slot": "명사", "situation": "나중에 다시 얘기하자고 할 때", "vibe": "~는 나중에 다시 얘기하자", "example": "Let's touch base on the details later. (세부사항은 나중에 다시 얘기하자.)"}, {"no": "91", "cat": "전화·이메일", "pattern": "This is [ ] speaking.", "slot": "명사", "situation": "전화 받을 때 신원을 밝힐 때", "vibe": "저는 ~입니다(전화상)", "example": "Hello, this is John speaking. (여보세요, 저는 John입니다.)"}, {"no": "92", "cat": "전화·이메일", "pattern": "I'm calling regarding [ ].", "slot": "명사", "situation": "전화 건 용건을 말할 때", "vibe": "~ 관련해서 전화드렸어요", "example": "I'm calling regarding your order. (주문 관련해서 전화드렸어요.)"}, {"no": "93", "cat": "전화·이메일", "pattern": "Can I leave a message for [ ]?", "slot": "명사", "situation": "부재중일 때 메시지를 남기고 싶을 때", "vibe": "~한테 메시지 좀 남길 수 있을까요?", "example": "Can I leave a message for Mr. Kim? (김 선생님께 메시지 좀 남길 수 있을까요?)"}, {"no": "94", "cat": "전화·이메일", "pattern": "I'll follow up with an email.", "slot": "문장 독립 사용", "situation": "이메일로 후속 조치하겠다고 할 때", "vibe": "이메일로 후속 연락 드릴게요", "example": "I'll follow up with an email tomorrow. (내일 이메일로 후속 연락 드릴게요.)"}, {"no": "95", "cat": "전화·이메일", "pattern": "Just following up on [ ].", "slot": "명사", "situation": "이전 건에 대해 확인차 연락할 때", "vibe": "~ 관련해서 다시 확인차 연락드려요", "example": "Just following up on my previous email. (제 이전 이메일 관련해서 다시 확인차 연락드려요.)"}, {"no": "96", "cat": "전화·이메일", "pattern": "Please find attached [ ].", "slot": "명사", "situation": "이메일에서 첨부파일을 안내할 때", "vibe": "첨부된 ~를 확인해 주세요", "example": "Please find attached the report. (첨부된 보고서를 확인해 주세요.)"}, {"no": "97", "cat": "전화·이메일", "pattern": "I'll cc [ ] on this.", "slot": "명사", "situation": "참조로 넣겠다고 할 때", "vibe": "이거 ~ 참조로 넣을게", "example": "I'll cc the manager on this. (이거 매니저님 참조로 넣을게.)"}, {"no": "98", "cat": "전화·이메일", "pattern": "Sorry for the late reply.", "slot": "문장 독립 사용", "situation": "답장이 늦었을 때 사과할 때", "vibe": "답장 늦어서 죄송해요", "example": "Sorry for the late reply, I was out of office. (답장 늦어서 죄송해요, 자리를 비웠었어요.)"}, {"no": "99", "cat": "전화·이메일", "pattern": "Let me loop you in on [ ].", "slot": "명사", "situation": "상대를 논의에 포함시킬 때", "vibe": "~에 대해 너도 같이 알려줄게(참여시킬게)", "example": "Let me loop you in on this project. (이 프로젝트에 너도 같이 참여시킬게.)"}, {"no": "100", "cat": "전화·이메일", "pattern": "Feel free to reach out anytime.", "slot": "문장 독립 사용", "situation": "언제든 연락하라고 할 때", "vibe": "언제든 편하게 연락해", "example": "If you have questions, feel free to reach out anytime. (질문 있으면 언제든 편하게 연락해.)"}, {"no": "101", "cat": "식당·쇼핑", "pattern": "Could I get the check, please?", "slot": "문장 독립 사용", "situation": "계산서를 요청할 때", "vibe": "계산서 좀 주시겠어요?", "example": "Excuse me, could I get the check, please? (저기요, 계산서 좀 주시겠어요?)"}, {"no": "102", "cat": "식당·쇼핑", "pattern": "Is this seat taken?", "slot": "문장 독립 사용", "situation": "자리가 비었는지 물을 때", "vibe": "이 자리 비었나요?", "example": "Excuse me, is this seat taken? (실례지만, 이 자리 비었나요?)"}, {"no": "103", "cat": "식당·쇼핑", "pattern": "I'll have the same.", "slot": "문장 독립 사용", "situation": "같은 걸로 주문할 때", "vibe": "저도 같은 걸로 할게요", "example": "I'll have the same as him. (저도 그분이랑 같은 걸로 할게요.)"}, {"no": "104", "cat": "식당·쇼핑", "pattern": "Could we get a table for [ ]?", "slot": "숫자", "situation": "테이블을 요청할 때", "vibe": "~명 자리 좀 주실 수 있나요?", "example": "Could we get a table for four? (4명 자리 좀 주실 수 있나요?)"}, {"no": "105", "cat": "식당·쇼핑", "pattern": "Is it okay if I try this on?", "slot": "문장 독립 사용", "situation": "옷을 입어봐도 되는지 물을 때", "vibe": "이거 입어봐도 될까요?", "example": "Excuse me, is it okay if I try this on? (실례지만 이거 입어봐도 될까요?)"}, {"no": "106", "cat": "식당·쇼핑", "pattern": "Do you have this in a different [ ]?", "slot": "명사", "situation": "다른 옵션이 있는지 물을 때", "vibe": "이거 다른 ~으로도 있나요?", "example": "Do you have this in a different color? (이거 다른 색으로도 있나요?)"}, {"no": "107", "cat": "식당·쇼핑", "pattern": "I'm just browsing, thanks.", "slot": "문장 독립 사용", "situation": "그냥 구경 중이라고 할 때", "vibe": "그냥 구경하는 중이에요, 감사해요", "example": "Do you need help? I'm just browsing, thanks. (도와드릴까요? 그냥 구경하는 중이에요, 감사해요.)"}, {"no": "108", "cat": "식당·쇼핑", "pattern": "Can I get this to go?", "slot": "문장 독립 사용", "situation": "포장해달라고 할 때", "vibe": "이거 포장해 주실 수 있나요?", "example": "Can I get this to go, please? (이거 포장해 주실 수 있나요?)"}, {"no": "109", "cat": "식당·쇼핑", "pattern": "I'd like to return this.", "slot": "문장 독립 사용", "situation": "환불·교환을 요청할 때", "vibe": "이거 반품하고 싶어요", "example": "I'd like to return this, I have the receipt. (이거 반품하고 싶어요, 영수증 있어요.)"}, {"no": "110", "cat": "식당·쇼핑", "pattern": "Does this come with [ ]?", "slot": "명사", "situation": "세트·구성품 포함 여부를 물을 때", "vibe": "이거 ~도 같이 나오나요?", "example": "Does this come with a warranty? (이거 보증서도 같이 나오나요?)"}, {"no": "111", "cat": "회의·업무 업데이트", "pattern": "Let's circle back to [ ].", "slot": "명사", "situation": "나중에 다시 논의하자고 할 때", "vibe": "~는 나중에 다시 얘기하자", "example": "Let's circle back to the budget later. (예산 얘기는 나중에 다시 하자.)"}, {"no": "112", "cat": "회의·업무 업데이트", "pattern": "I'll keep you posted.", "slot": "문장 독립 사용", "situation": "진행상황을 계속 알려주겠다고 할 때", "vibe": "계속 진행상황 알려줄게", "example": "I'll keep you posted on the results. (결과 계속 알려줄게.)"}, {"no": "113", "cat": "회의·업무 업데이트", "pattern": "Where do we stand on [ ]?", "slot": "명사", "situation": "진행 상황을 물을 때", "vibe": "~는 지금 어떻게 되고 있어?", "example": "Where do we stand on the project? (프로젝트는 지금 어떻게 되고 있어?)"}, {"no": "114", "cat": "회의·업무 업데이트", "pattern": "Let's take this offline.", "slot": "문장 독립 사용", "situation": "따로 얘기하자고 할 때(회의 중)", "vibe": "이건 따로 얘기하자", "example": "This is a good point, but let's take this offline. (좋은 지적인데, 이건 따로 얘기하자.)"}, {"no": "115", "cat": "회의·업무 업데이트", "pattern": "I'll loop back once I hear more.", "slot": "문장 독립 사용", "situation": "더 알아보고 다시 알려주겠다고 할 때", "vibe": "더 알아보고 다시 알려줄게", "example": "I'll loop back once I hear more from the client. (클라이언트한테 더 들으면 다시 알려줄게.)"}, {"no": "116", "cat": "회의·업무 업데이트", "pattern": "Can we align on [ ]?", "slot": "명사", "situation": "의견을 맞추자고 할 때", "vibe": "~에 대해 의견 좀 맞춰볼까?", "example": "Can we align on the timeline? (일정에 대해 의견 좀 맞춰볼까?)"}, {"no": "117", "cat": "회의·업무 업데이트", "pattern": "Let's table this for now.", "slot": "문장 독립 사용", "situation": "논의를 나중으로 미루자고 할 때", "vibe": "이건 일단 보류하자", "example": "Let's table this for now and revisit next week. (이건 일단 보류하고 다음 주에 다시 얘기하자.)"}, {"no": "118", "cat": "회의·업무 업데이트", "pattern": "I'm on top of it.", "slot": "문장 독립 사용", "situation": "상황을 잘 파악하고 처리 중이라고 할 때", "vibe": "내가 잘 챙기고 있어", "example": "Don't worry, I'm on top of it. (걱정 마, 내가 잘 챙기고 있어.)"}, {"no": "119", "cat": "회의·업무 업데이트", "pattern": "Let's not lose sight of [ ].", "slot": "명사", "situation": "핵심을 놓치지 말자고 할 때", "vibe": "~를 잊지 말자(놓치지 말자)", "example": "Let's not lose sight of our main goal. (우리의 핵심 목표를 놓치지 말자.)"}, {"no": "120", "cat": "회의·업무 업데이트", "pattern": "I'll take that as an action item.", "slot": "문장 독립 사용", "situation": "할 일로 정리하겠다고 할 때", "vibe": "그건 할 일로 정리해둘게", "example": "I'll take that as an action item for next week. (그건 다음 주 할 일로 정리해둘게.)"}, {"no": "121", "cat": "위로·공감", "pattern": "That must have been [adj].", "slot": "형용사", "situation": "상대의 경험에 공감할 때", "vibe": "그거 정말 ~했겠다", "example": "That must have been exhausting. (그거 정말 힘들었겠다.)"}, {"no": "122", "cat": "위로·공감", "pattern": "I know exactly how you feel.", "slot": "문장 독립 사용", "situation": "깊이 공감할 때", "vibe": "그 기분 완전 알아", "example": "I know exactly how you feel, I've been there. (그 기분 완전 알아, 나도 겪어봤어.)"}, {"no": "123", "cat": "위로·공감", "pattern": "Hang in there.", "slot": "문장 독립 사용", "situation": "힘내라고 격려할 때", "vibe": "조금만 버텨/힘내", "example": "It's tough right now, but hang in there. (지금 힘들겠지만 조금만 버텨.)"}, {"no": "124", "cat": "위로·공감", "pattern": "It's not your fault.", "slot": "문장 독립 사용", "situation": "자책하는 상대를 위로할 때", "vibe": "네 잘못이 아니야", "example": "Don't blame yourself, it's not your fault. (자책하지 마, 네 잘못이 아니야.)"}, {"no": "125", "cat": "위로·공감", "pattern": "I'm here for you.", "slot": "문장 독립 사용", "situation": "곁에 있어주겠다고 할 때", "vibe": "내가 있잖아(옆에 있을게)", "example": "Whatever happens, I'm here for you. (무슨 일이 있어도 내가 있잖아.)"}, {"no": "126", "cat": "위로·공감", "pattern": "That sounds really tough.", "slot": "문장 독립 사용", "situation": "힘든 상황에 공감할 때", "vibe": "그거 진짜 힘들었겠다", "example": "That sounds really tough, are you okay? (그거 진짜 힘들었겠다, 괜찮아?)"}, {"no": "127", "cat": "위로·공감", "pattern": "You did the best you could.", "slot": "문장 독립 사용", "situation": "최선을 다했다고 위로할 때", "vibe": "넌 할 수 있는 만큼 최선을 다했어", "example": "Don't be too hard on yourself, you did the best you could. (너무 자책하지 마, 넌 할 수 있는 만큼 최선을 다했어.)"}, {"no": "128", "cat": "위로·공감", "pattern": "Take your time.", "slot": "문장 독립 사용", "situation": "서두르지 말라고 할 때", "vibe": "천천히 해", "example": "There's no rush, take your time. (급할 거 없어, 천천히 해.)"}, {"no": "129", "cat": "위로·공감", "pattern": "Things will get better.", "slot": "문장 독립 사용", "situation": "상황이 나아질 거라고 위로할 때", "vibe": "다 잘 될 거야(나아질 거야)", "example": "I know it's hard now, but things will get better. (지금은 힘들겠지만 다 나아질 거야.)"}, {"no": "130", "cat": "위로·공감", "pattern": "I'm sorry to hear that.", "slot": "문장 독립 사용", "situation": "안 좋은 소식을 들었을 때", "vibe": "그런 얘기 들으니 안타깝다", "example": "I'm sorry to hear that, let me know if I can help. (그런 얘기 들으니 안타깝다, 도움 필요하면 말해.)"}, {"no": "131", "cat": "소개·자기소개", "pattern": "Let me introduce myself.", "slot": "문장 독립 사용", "situation": "자기소개를 시작할 때", "vibe": "제 소개를 할게요", "example": "Let me introduce myself, I'm the new manager. (제 소개를 할게요, 제가 새로운 매니저예요.)"}, {"no": "132", "cat": "소개·자기소개", "pattern": "Have you two met?", "slot": "문장 독립 사용", "situation": "서로 아는 사이인지 물을 때", "vibe": "두 분 서로 아세요?", "example": "Have you two met before? (두 분 전에 만난 적 있으세요?)"}, {"no": "133", "cat": "소개·자기소개", "pattern": "I'd like you to meet [ ].", "slot": "명사", "situation": "다른 사람을 소개할 때", "vibe": "~를 소개하고 싶어요", "example": "I'd like you to meet my colleague. (제 동료를 소개하고 싶어요.)"}, {"no": "134", "cat": "소개·자기소개", "pattern": "I've heard a lot about you.", "slot": "문장 독립 사용", "situation": "이미 얘기를 많이 들었다고 할 때", "vibe": "얘기 많이 들었어요", "example": "Nice to meet you, I've heard a lot about you. (만나서 반가워요, 얘기 많이 들었어요.)"}, {"no": "135", "cat": "소개·자기소개", "pattern": "I go by [ ].", "slot": "명사", "situation": "불리길 원하는 이름을 알려줄 때", "vibe": "~로 불러주세요", "example": "My name is Jonathan, but I go by Jon. (제 이름은 Jonathan인데, Jon으로 불러주세요.)"}, {"no": "136", "cat": "소개·자기소개", "pattern": "What brings you here?", "slot": "문장 독립 사용", "situation": "이곳에 온 이유를 물을 때", "vibe": "여기는 어쩐 일이세요?", "example": "So, what brings you here today? (그래서 오늘 여기는 어쩐 일이세요?)"}, {"no": "137", "cat": "소개·자기소개", "pattern": "I'm new here.", "slot": "문장 독립 사용", "situation": "새로 온 사람이라고 할 때", "vibe": "저 여기 처음이에요(새로 왔어요)", "example": "I'm new here, could you show me around? (저 여기 새로 왔는데, 안내 좀 해주실 수 있나요?)"}, {"no": "138", "cat": "소개·자기소개", "pattern": "We haven't officially met.", "slot": "문장 독립 사용", "situation": "정식으로 인사한 적 없다고 할 때", "vibe": "우리 정식으로 인사한 적은 없죠", "example": "We haven't officially met, I'm Sarah. (우리 정식으로 인사한 적은 없죠, 저는 Sarah예요.)"}, {"no": "139", "cat": "소개·자기소개", "pattern": "Likewise.", "slot": "문장 독립 사용", "situation": "상대의 인사에 똑같이 답할 때", "vibe": "저도요", "example": "Nice meeting you. Likewise. (만나서 반가웠어요. 저도요.)"}, {"no": "140", "cat": "소개·자기소개", "pattern": "I'll let you two get acquainted.", "slot": "문장 독립 사용", "situation": "두 사람이 알아가게 자리를 비켜줄 때", "vibe": "두 분이서 얘기 나누게 자리 비켜드릴게요", "example": "I'll let you two get acquainted. (두 분이서 얘기 나누게 자리 비켜드릴게요.)"}, {"no": "141", "cat": "스몰토크 화제", "pattern": "Can you believe this weather?", "slot": "문장 독립 사용", "situation": "날씨 얘기로 스몰토크를 시작할 때", "vibe": "이 날씨 진짜 대박이지 않아?", "example": "Can you believe this weather? It's freezing. (이 날씨 진짜 대박이지 않아? 완전 얼어붙겠어.)"}, {"no": "142", "cat": "스몰토크 화제", "pattern": "How was your weekend?", "slot": "문장 독립 사용", "situation": "주말 안부를 물을 때", "vibe": "주말 어땠어?", "example": "Hey, how was your weekend? (야, 주말 어땠어?)"}, {"no": "143", "cat": "스몰토크 화제", "pattern": "Any plans for [ ]?", "slot": "명사", "situation": "계획을 캐주얼하게 물을 때", "vibe": "~에 뭐 계획 있어?", "example": "Any plans for the holidays? (연휴에 뭐 계획 있어?)"}, {"no": "144", "cat": "스몰토크 화제", "pattern": "Have you tried [ ] yet?", "slot": "명사", "situation": "경험 유무를 캐주얼하게 물을 때", "vibe": "~ 아직 안 해봤어?", "example": "Have you tried that new restaurant yet? (그 새로 생긴 식당 아직 안 가봤어?)"}, {"no": "145", "cat": "스몰토크 화제", "pattern": "Small world, isn't it?", "slot": "문장 독립 사용", "situation": "우연히 아는 사람·관계를 발견했을 때", "vibe": "세상 참 좁다, 그치?", "example": "You know him too? Small world, isn't it? (너도 걔 알아? 세상 참 좁다, 그치?)"}, {"no": "146", "cat": "스몰토크 화제", "pattern": "What do you do for fun?", "slot": "문장 독립 사용", "situation": "취미를 물을 때", "vibe": "취미로 뭐 해?", "example": "So, what do you do for fun? (그래서, 취미로 뭐 해?)"}, {"no": "147", "cat": "스몰토크 화제", "pattern": "I could talk about [ ] all day.", "slot": "명사", "situation": "좋아하는 주제일 때", "vibe": "~ 얘기는 하루 종일도 할 수 있어", "example": "I could talk about movies all day. (영화 얘기는 하루 종일도 할 수 있어.)"}, {"no": "148", "cat": "스몰토크 화제", "pattern": "Not much, just [ ]ing.", "slot": "동명사", "situation": "근황을 캐주얼하게 답할 때", "vibe": "별거 없어, 그냥 ~하고 있어", "example": "What's up? Not much, just relaxing. (뭐해? 별거 없어, 그냥 쉬고 있어.)"}, {"no": "149", "cat": "스몰토크 화제", "pattern": "That's a good conversation starter.", "slot": "문장 독립 사용", "situation": "화제가 흥미롭다고 할 때", "vibe": "그거 얘기하기 좋은 주제네", "example": "That's a good conversation starter for the party. (그거 파티에서 얘기하기 좋은 주제네.)"}, {"no": "150", "cat": "스몰토크 화제", "pattern": "Anyway, enough about me.", "slot": "문장 독립 사용", "situation": "내 얘기는 그만하고 화제를 돌릴 때", "vibe": "아무튼, 내 얘기는 그만하고", "example": "Anyway, enough about me, how about you? (아무튼, 내 얘기는 그만하고, 넌 어때?)"}, {"no": "151", "cat": "대화 마무리", "pattern": "I should get going.", "slot": "문장 독립 사용", "situation": "이제 가야 한다고 할 때", "vibe": "나 이제 가봐야 할 것 같아", "example": "It's getting late, I should get going. (늦었네, 나 이제 가봐야 할 것 같아.)"}, {"no": "152", "cat": "대화 마무리", "pattern": "Let's pick this up later.", "slot": "문장 독립 사용", "situation": "나중에 이어서 얘기하자고 할 때", "vibe": "이건 나중에 이어서 얘기하자", "example": "We're out of time, let's pick this up later. (시간이 다 됐네, 이건 나중에 이어서 얘기하자.)"}, {"no": "153", "cat": "대화 마무리", "pattern": "It was great catching up.", "slot": "문장 독립 사용", "situation": "오랜만에 얘기 나눠서 좋았을 때", "vibe": "근황 얘기 나눠서 좋았어", "example": "It was great catching up with you. (너랑 근황 얘기 나눠서 좋았어.)"}, {"no": "154", "cat": "대화 마무리", "pattern": "I'll let you go.", "slot": "문장 독립 사용", "situation": "상대를 배려해서 대화를 마칠 때", "vibe": "이제 그만 가볼게(널 붙잡지 않을게)", "example": "I know you're busy, I'll let you go. (바쁜 거 아니까, 이제 그만 가볼게.)"}, {"no": "155", "cat": "대화 마무리", "pattern": "Don't be a stranger.", "slot": "문장 독립 사용", "situation": "자주 연락하라고 당부할 때", "vibe": "연락 뜸하게 하지 마", "example": "It was fun, don't be a stranger! (재밌었어, 연락 뜸하게 하지 마!)"}, {"no": "156", "cat": "대화 마무리", "pattern": "We'll talk more soon.", "slot": "문장 독립 사용", "situation": "곧 더 얘기하자고 할 때", "vibe": "곧 더 얘기하자", "example": "We'll talk more soon, take care! (곧 더 얘기하자, 잘 지내!)"}, {"no": "157", "cat": "대화 마무리", "pattern": "Anyway, I'll let you get back to it.", "slot": "문장 독립 사용", "situation": "상대의 일로 돌아가게 배려할 때", "vibe": "아무튼, 하던 일 계속해", "example": "Anyway, I'll let you get back to work. (아무튼, 하던 일 계속해.)"}, {"no": "158", "cat": "대화 마무리", "pattern": "Same time next week?", "slot": "문장 독립 사용", "situation": "다음 만남을 제안할 때", "vibe": "다음 주 같은 시간에 볼까?", "example": "Same time next week, sound good? (다음 주 같은 시간에 볼까, 괜찮아?)"}, {"no": "159", "cat": "대화 마무리", "pattern": "Thanks again for everything.", "slot": "문장 독립 사용", "situation": "마무리하며 다시 감사할 때", "vibe": "다시 한번 다 고마워", "example": "Thanks again for everything, see you soon. (다시 한번 다 고마워, 곧 봐.)"}, {"no": "160", "cat": "대화 마무리", "pattern": "Let's wrap it up here.", "slot": "문장 독립 사용", "situation": "회의·대화를 정리하며 끝낼 때", "vibe": "여기서 정리하고 끝내자", "example": "It's getting late, let's wrap it up here. (늦었으니 여기서 정리하고 끝내자.)"}, {"no": "161", "cat": "취향·선호", "pattern": "I'm more of a [ ] person.", "slot": "명사", "situation": "취향을 밝힐 때", "vibe": "난 ~ 쪽에 더 가까워", "example": "I'm more of a coffee person than a tea person. (난 차보다는 커피 쪽이야.)"}, {"no": "162", "cat": "취향·선호", "pattern": "I could go for [ ].", "slot": "명사", "situation": "지금 뭔가 당길 때", "vibe": "~ 하나 먹으면(하면) 좋을 것 같아", "example": "I could go for some pizza right now. (지금 피자 하나 먹으면 좋을 것 같아.)"}, {"no": "163", "cat": "취향·선호", "pattern": "It's not really my thing.", "slot": "문장 독립 사용", "situation": "취향이 아니라고 할 때", "vibe": "그건 딱히 내 취향은 아니야", "example": "Horror movies? It's not really my thing. (공포영화? 딱히 내 취향은 아니야.)"}, {"no": "164", "cat": "취향·선호", "pattern": "I'd pick [A] over [B] any day.", "slot": "명사", "situation": "확실한 선호를 말할 때", "vibe": "난 언제든 ~보다 ~를 고를 거야", "example": "I'd pick tea over coffee any day. (난 언제든 커피보다 차를 고를 거야.)"}, {"no": "165", "cat": "취향·선호", "pattern": "[ ] is more my speed.", "slot": "명사", "situation": "취향·수준에 더 맞을 때", "vibe": "~가 나한테 더 맞아", "example": "A quiet night in is more my speed. (조용한 밤 집콕이 나한테 더 맞아.)"}, {"no": "166", "cat": "취향·선호", "pattern": "I have a thing for [ ].", "slot": "명사", "situation": "특별히 좋아하는 게 있을 때", "vibe": "나 ~를 좀 좋아해(약해)", "example": "I have a thing for old movies. (나 오래된 영화를 좀 좋아해.)"}, {"no": "167", "cat": "취향·선호", "pattern": "Whatever works for you.", "slot": "문장 독립 사용", "situation": "상대 선택에 맞추겠다고 할 때", "vibe": "네가 편한 대로 해", "example": "I don't mind either way, whatever works for you. (난 어느 쪽이든 상관없어, 네가 편한 대로 해.)"}, {"no": "168", "cat": "취향·선호", "pattern": "I'm not really into [ ].", "slot": "명사", "situation": "별로 안 좋아한다고 할 때", "vibe": "나 ~는 별로 안 좋아해", "example": "I'm not really into spicy food. (나 매운 음식은 별로 안 좋아해.)"}, {"no": "169", "cat": "취향·선호", "pattern": "Either way works for me.", "slot": "문장 독립 사용", "situation": "둘 다 괜찮다고 할 때", "vibe": "둘 다 나는 괜찮아", "example": "Coffee or tea? Either way works for me. (커피 아니면 차? 둘 다 나는 괜찮아.)"}, {"no": "170", "cat": "취향·선호", "pattern": "Given the choice, I'd rather [V].", "slot": "동사원형", "situation": "선택권이 있다면 하고 싶은 것을 말할 때", "vibe": "선택할 수 있다면, 난 차라리 ~할래", "example": "Given the choice, I'd rather stay home. (선택할 수 있다면, 난 차라리 집에 있을래.)"}, {"no": "171", "cat": "상태·컨디션", "pattern": "I'm feeling a bit under the weather.", "slot": "문장 독립 사용", "situation": "컨디션이 안 좋을 때", "vibe": "몸이 좀 안 좋아", "example": "I'm feeling a bit under the weather today. (오늘 몸이 좀 안 좋아.)"}, {"no": "172", "cat": "상태·컨디션", "pattern": "I'm running on empty.", "slot": "문장 독립 사용", "situation": "완전히 지쳤을 때", "vibe": "완전 방전됐어(체력이 바닥났어)", "example": "After that trip, I'm running on empty. (그 여행 다녀오고 완전 방전됐어.)"}, {"no": "173", "cat": "상태·컨디션", "pattern": "I'm on the mend.", "slot": "문장 독립 사용", "situation": "회복 중일 때", "vibe": "회복하고 있어", "example": "I was sick, but I'm on the mend now. (아팠는데 지금은 회복하고 있어.)"}, {"no": "174", "cat": "상태·컨디션", "pattern": "I feel like a new person.", "slot": "문장 독립 사용", "situation": "컨디션이 매우 좋아졌을 때", "vibe": "완전 새사람이 된 기분이야", "example": "After that nap, I feel like a new person. (낮잠 자고 나니 완전 새사람이 된 기분이야.)"}, {"no": "175", "cat": "상태·컨디션", "pattern": "I'm not myself today.", "slot": "문장 독립 사용", "situation": "평소와 다르게 느껴질 때", "vibe": "오늘 좀 나답지 않아(컨디션이 이상해)", "example": "Sorry if I seem off, I'm not myself today. (이상해 보였다면 미안, 오늘 좀 나답지 않아.)"}, {"no": "176", "cat": "상태·컨디션", "pattern": "I could use some rest.", "slot": "문장 독립 사용", "situation": "휴식이 필요할 때", "vibe": "좀 쉬어야 할 것 같아", "example": "I could use some rest after this week. (이번 주 지나면 좀 쉬어야 할 것 같아.)"}, {"no": "177", "cat": "상태·컨디션", "pattern": "I'm at the end of my rope.", "slot": "문장 독립 사용", "situation": "인내심이 한계에 다다랐을 때", "vibe": "나 진짜 한계야(더는 못 버텨)", "example": "With all this stress, I'm at the end of my rope. (이 모든 스트레스로 나 진짜 한계야.)"}, {"no": "178", "cat": "상태·컨디션", "pattern": "I'm getting back on my feet.", "slot": "문장 독립 사용", "situation": "어려움을 극복하고 회복 중일 때", "vibe": "다시 일어서고 있어", "example": "After the loss, I'm getting back on my feet. (그 손실 이후 다시 일어서고 있어.)"}, {"no": "179", "cat": "상태·컨디션", "pattern": "I've got a lot of energy today.", "slot": "문장 독립 사용", "situation": "컨디션이 매우 좋을 때", "vibe": "오늘 에너지가 넘쳐", "example": "I've got a lot of energy today, let's do something. (오늘 에너지가 넘쳐, 뭐라도 하자.)"}, {"no": "180", "cat": "상태·컨디션", "pattern": "I'm running a fever.", "slot": "문장 독립 사용", "situation": "열이 날 때", "vibe": "나 열이 나", "example": "I think I'm running a fever, I should rest. (나 열이 나는 것 같아, 좀 쉬어야겠어.)"}, {"no": "181", "cat": "허가·캐주얼 거래", "pattern": "Would it be alright to [V]?", "slot": "동사원형", "situation": "정중하게 괜찮은지 확인할 때", "vibe": "~해도 괜찮을까요?", "example": "Would it be alright to reschedule? (일정을 변경해도 괜찮을까요?)"}, {"no": "182", "cat": "허가·캐주얼 거래", "pattern": "Is it cool if I [V]?", "slot": "동사원형", "situation": "아주 캐주얼하게 허락을 구할 때", "vibe": "나 ~해도 될까?", "example": "Is it cool if I bring a friend? (나 친구 데려와도 될까?)"}, {"no": "183", "cat": "허가·캐주얼 거래", "pattern": "Go right ahead.", "slot": "문장 독립 사용", "situation": "흔쾌히 허락할 때", "vibe": "그렇게 해/얼마든지", "example": "Can I use this chair? Go right ahead. (이 의자 써도 돼요? 그렇게 하세요.)"}, {"no": "184", "cat": "허가·캐주얼 거래", "pattern": "Be my guest.", "slot": "문장 독립 사용", "situation": "흔쾌히 허락할 때(캐주얼)", "vibe": "얼마든지(마음대로 해)", "example": "Can I try some? Be my guest. (좀 먹어봐도 돼? 얼마든지.)"}, {"no": "185", "cat": "허가·캐주얼 거래", "pattern": "I don't see why not.", "slot": "문장 독립 사용", "situation": "딱히 안 될 이유 없다고 할 때", "vibe": "안 될 이유 없지(그렇게 해)", "example": "Can we leave early? I don't see why not. (일찍 가도 돼? 안 될 이유 없지.)"}, {"no": "186", "cat": "허가·캐주얼 거래", "pattern": "Suit yourself.", "slot": "문장 독립 사용", "situation": "상대 마음대로 하라고 할 때(약간 무심하게)", "vibe": "네 마음대로 해", "example": "I'm not coming. Suit yourself. (나 안 갈래. 네 마음대로 해.)"}, {"no": "187", "cat": "허가·캐주얼 거래", "pattern": "That's fine by me.", "slot": "문장 독립 사용", "situation": "나는 괜찮다고 할 때", "vibe": "나는 괜찮아", "example": "If you want to change the plan, that's fine by me. (계획 바꾸고 싶으면 나는 괜찮아.)"}, {"no": "188", "cat": "허가·캐주얼 거래", "pattern": "I'll let it slide this time.", "slot": "문장 독립 사용", "situation": "이번엔 봐준다고 할 때", "vibe": "이번엔 넘어가 줄게", "example": "You're late again, but I'll let it slide this time. (또 늦었네, 이번엔 넘어가 줄게.)"}, {"no": "189", "cat": "허가·캐주얼 거래", "pattern": "Knock yourself out.", "slot": "문장 독립 사용", "situation": "마음껏 하라고 할 때(캐주얼)", "vibe": "실컷 해봐", "example": "You want the last slice? Knock yourself out. (마지막 조각 먹고 싶어? 실컷 먹어.)"}, {"no": "190", "cat": "허가·캐주얼 거래", "pattern": "No objections here.", "slot": "문장 독립 사용", "situation": "반대 없다고 할 때", "vibe": "난 반대 없어", "example": "If everyone agrees, no objections here. (다들 동의하면 난 반대 없어.)"}, {"no": "191", "cat": "칭찬·축하", "pattern": "Way to go!", "slot": "문장 독립 사용", "situation": "잘했다고 칭찬할 때", "vibe": "잘했어!/최고야!", "example": "You got the job? Way to go! (취업했어? 잘했어!)"}, {"no": "192", "cat": "칭찬·축하", "pattern": "I'm proud of you.", "slot": "문장 독립 사용", "situation": "자랑스럽다고 할 때", "vibe": "네가 자랑스러워", "example": "You worked so hard, I'm proud of you. (정말 열심히 했잖아, 네가 자랑스러워.)"}, {"no": "193", "cat": "칭찬·축하", "pattern": "Congrats on [ ].", "slot": "명사/동명사", "situation": "축하할 때", "vibe": "~ 축하해", "example": "Congrats on the promotion! (승진 축하해!)"}, {"no": "194", "cat": "칭찬·축하", "pattern": "You nailed it.", "slot": "문장 독립 사용", "situation": "완벽하게 해냈다고 할 때", "vibe": "완전 잘했어(제대로 해냈어)", "example": "Your presentation was great, you nailed it. (발표 정말 좋았어, 완전 잘했어.)"}, {"no": "195", "cat": "칭찬·축하", "pattern": "Kudos to [ ] for [ ]ing.", "slot": "동명사", "situation": "특정 성취에 대해 칭찬할 때", "vibe": "~한 것에 대해 ~한테 박수를", "example": "Kudos to the team for finishing early. (일찍 끝낸 팀에게 박수를.)"}, {"no": "196", "cat": "칭찬·축하", "pattern": "I couldn't have done it without you.", "slot": "문장 독립 사용", "situation": "상대 덕분이라고 감사·칭찬할 때", "vibe": "너 없었으면 못 해냈을 거야", "example": "Thanks for everything, I couldn't have done it without you. (다 고마워, 너 없었으면 못 해냈을 거야.)"}, {"no": "197", "cat": "칭찬·축하", "pattern": "You should be proud of yourself.", "slot": "문장 독립 사용", "situation": "자부심을 가지라고 할 때", "vibe": "스스로가 자랑스러워야 해", "example": "After all that hard work, you should be proud of yourself. (그 고생을 했으니, 스스로가 자랑스러워야 해.)"}, {"no": "198", "cat": "칭찬·축하", "pattern": "Hats off to [ ].", "slot": "명사", "situation": "존경·감탄을 표현할 때", "vibe": "~한테 경의를 표해", "example": "Hats off to anyone who can do that job. (그 일을 할 수 있는 사람에게 경의를 표해.)"}, {"no": "199", "cat": "칭찬·축하", "pattern": "You've come a long way.", "slot": "문장 독립 사용", "situation": "많이 발전했다고 할 때", "vibe": "너 정말 많이 발전했어", "example": "Compared to last year, you've come a long way. (작년에 비하면 너 정말 많이 발전했어.)"}, {"no": "200", "cat": "칭찬·축하", "pattern": "Here's to [ ]!", "slot": "명사", "situation": "건배 제의할 때", "vibe": "~를 위하여!", "example": "Here's to a great year ahead! (앞으로의 멋진 한 해를 위하여!)"}];
+
+// ---------- state ----------
+const SESSION_LIMIT = 10; // max questions per quiz session, even for "전체"
+let pool = DATA.slice();   // items available for the selected category
+let currentCategory = "__ALL__";
+let categoryOrder = [];   // ordered list of category names (as they appear in the data)
+let sessionPool = [];      // shuffled items for this session, no repeats
+let sessionIndex = -1;     // index into sessionPool of current question
+let sessionResults = [];   // parallel array: {correct, chosen} or null
+let currentItem = null;
+let currentOptions = [];   // [{situation, vibe, correct}]
+let selectedIdx = null;
+
+const el = id => document.getElementById(id);
+
+// ---------- category order ----------
+// The <select> options themselves are written into the HTML at build time
+// (see <option value="__ALL__">전체 (400)</option><option value="의견·생각">의견·생각 (10)</option><option value="요청·제안">요청·제안 (10)</option><option value="감정">감정 (10)</option><option value="시간·빈도">시간·빈도 (10)</option><option value="정도·강도">정도·강도 (10)</option><option value="비교">비교 (10)</option><option value="원인·이유">원인·이유 (10)</option><option value="허락·의무">허락·의무 (10)</option><option value="불확실·가능성">불확실·가능성 (10)</option><option value="동의·반대">동의·반대 (10)</option><option value="습관·루틴">습관·루틴 (10)</option><option value="난이도">난이도 (10)</option><option value="조언">조언 (10)</option><option value="놀람">놀람 (10)</option><option value="후회·소망">후회·소망 (10)</option><option value="불평">불평 (10)</option><option value="계획·의도">계획·의도 (10)</option><option value="결과">결과 (10)</option><option value="묘사·특징">묘사·특징 (10)</option><option value="기타 관용표현">기타 관용표현 (10)</option><option value="인사·소셜루틴">인사·소셜루틴 (10)</option><option value="감사·사과">감사·사과 (10)</option><option value="Wh-의문문">Wh-의문문 (10)</option><option value="Yes/No·확인 의문문">Yes/No·확인 의문문 (10)</option><option value="사실 서술·일반 진술">사실 서술·일반 진술 (10)</option><option value="스토리텔링 연결어">스토리텔링 연결어 (10)</option><option value="장소·길안내">장소·길안내 (10)</option><option value="숫자·수량·가격">숫자·수량·가격 (10)</option><option value="약속·일정">약속·일정 (10)</option><option value="전화·이메일">전화·이메일 (10)</option><option value="식당·쇼핑">식당·쇼핑 (10)</option><option value="회의·업무 업데이트">회의·업무 업데이트 (10)</option><option value="위로·공감">위로·공감 (10)</option><option value="소개·자기소개">소개·자기소개 (10)</option><option value="스몰토크 화제">스몰토크 화제 (10)</option><option value="대화 마무리">대화 마무리 (10)</option><option value="취향·선호">취향·선호 (10)</option><option value="상태·컨디션">상태·컨디션 (10)</option><option value="허가·캐주얼 거래">허가·캐주얼 거래 (10)</option><option value="칭찬·축하">칭찬·축하 (10)</option>) so the dropdown works even if this script is
+// slow to run or blocked. Here we just derive the same ordered category
+// list for use in the "다음 카테고리" logic.
+function computeCategoryOrder(){
+  const cats = [];
+  DATA.forEach(d => { if(!cats.includes(d.cat)) cats.push(d.cat); });
+  categoryOrder = cats;
+}
+
+// ---------- screen switching ----------
+function showScreen(name){
+  ['home','quiz','result','summary'].forEach(s => {
+    el('screen-'+s).classList.toggle('active', s === name);
+  });
+  el('backBtn').classList.toggle('show', name !== 'home');
+  // force a reflow so the display swap always paints immediately
+  // (defensive fix for a class of mobile Safari repaint quirks)
+  void el('screen-'+name).offsetHeight;
+  window.scrollTo(0,0);
+}
+
+function goHome(){
+  showScreen('home');
+}
+
+// ---------- quiz logic ----------
+function shuffle(arr){
+  const a = arr.slice();
+  for(let i=a.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [a[i],a[j]] = [a[j],a[i]];
+  }
+  return a;
+}
+
+function buildOptions(item){
+  // distractor source: prefer same category, fall back to full dataset
+  let sourcePool = DATA.filter(d => d.cat === item.cat && d !== item);
+  if(sourcePool.length < 2){
+    sourcePool = DATA.filter(d => d !== item);
+  }
+  const distractors = shuffle(sourcePool).slice(0, 2);
+  const opts = [
+    { situation: item.situation, vibe: item.vibe, correct: true },
+    ...distractors.map(d => ({ situation: d.situation, vibe: d.vibe, correct: false }))
+  ];
+  return shuffle(opts);
+}
+
+function renderPatternText(pattern){
+  // italicize bracketed slot markers like [ ], [S+V], [V] etc.
+  return pattern.replace(/\[[^\]]*\]/g, m => `<span class="slot">${m}</span>`);
+}
+
+function renderQuiz(){
+  el('quizCat').textContent = currentItem.cat;
+  el('quizProgress').textContent = `${sessionIndex + 1} / ${sessionPool.length}`;
+  el('quizNo').textContent = `No. ${String(currentItem.no).padStart(3,'0')}`;
+  el('patternText').innerHTML = renderPatternText(currentItem.pattern);
+
+  const list = el('optionsList');
+  list.innerHTML = '';
+  const letters = ['A','B','C'];
+  currentOptions.forEach((opt, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'option';
+    btn.innerHTML = `
+      <span class="letter">${letters[idx]}</span>
+      <span class="opt-text">
+        <div class="opt-situation">${opt.situation}</div>
+        <div class="opt-vibe">${opt.vibe}</div>
+      </span>`;
+    btn.addEventListener('click', () => selectOption(idx));
+    list.appendChild(btn);
+  });
+
+  showScreen('quiz');
+}
+
+function startSession(){
+  sessionPool = shuffle(pool).slice(0, SESSION_LIMIT);
+  sessionResults = new Array(sessionPool.length).fill(null);
+  sessionIndex = -1;
+  advanceQuestion();
+}
+
+// moves to the next unseen question in the session, or shows the summary
+// screen once every question has been asked.
+function advanceQuestion(){
+  if(sessionIndex + 1 >= sessionPool.length){
+    renderSummary();
+    return;
+  }
+  sessionIndex++;
+  currentItem = sessionPool[sessionIndex];
+  currentOptions = buildOptions(currentItem);
+  selectedIdx = null;
+  renderQuiz();
+}
+
+function reshuffleSameQuestion(){
+  currentOptions = buildOptions(currentItem);
+  selectedIdx = null;
+  renderQuiz();
+}
+
+function selectOption(idx){
+  selectedIdx = idx;
+  const chosen = currentOptions[idx];
+  sessionResults[sessionIndex] = {
+    correct: chosen.correct,
+    chosenSituation: chosen.situation,
+    chosenVibe: chosen.vibe
+  };
+  renderResult();
+}
+
+function renderResult(){
+  const chosen = currentOptions[selectedIdx];
+  const isCorrect = chosen.correct;
+
+  el('resultCat').textContent = currentItem.cat;
+  el('resultProgress').textContent = `${sessionIndex + 1} / ${sessionPool.length}`;
+  el('resultNo').textContent = `No. ${String(currentItem.no).padStart(3,'0')}`;
+  el('resultTab').textContent = isCorrect ? 'CORRECT' : 'REVIEW';
+
+  const isLast = sessionIndex + 1 >= sessionPool.length;
+  el('nextBtn').textContent = isLast ? '결과 보기' : '다음 문제';
+
+  const stamp = el('stampBox');
+  stamp.className = 'stamp ' + (isCorrect ? 'correct' : 'wrong');
+  stamp.innerHTML = isCorrect
+    ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> 정답입니다!`
+    : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> 오답입니다`;
+
+  el('resultPattern').innerHTML = renderPatternText(currentItem.pattern);
+  el('resultSituation').textContent = currentItem.situation;
+  el('resultVibe').textContent = currentItem.vibe;
+  el('resultExample').textContent = currentItem.example;
+
+  const pickBlock = el('yourPickBlock');
+  if(isCorrect){
+    pickBlock.innerHTML = '';
+  } else {
+    pickBlock.innerHTML = `내가 고른 답: <b>${chosen.situation}</b> — ${chosen.vibe}`;
+  }
+
+  showScreen('result');
+}
+
+// ---------- session summary ----------
+function renderSummary(){
+  const total = sessionResults.length;
+  const correctCount = sessionResults.filter(r => r && r.correct).length;
+  const wrongEntries = [];
+  sessionResults.forEach((r, idx) => {
+    if(r && !r.correct) wrongEntries.push({ item: sessionPool[idx], result: r });
+  });
+
+  el('summaryHeadline').textContent = `${correctCount} / ${total}`;
+  el('summarySubline').textContent = wrongEntries.length === 0
+    ? '전부 정답이에요. 완벽해요!'
+    : `${wrongEntries.length}개 틀렸어요. 아래에서 다시 확인해보세요.`;
+
+  const wrongList = el('wrongList');
+  wrongList.innerHTML = '';
+  if(wrongEntries.length === 0){
+    wrongList.innerHTML = '<div class="no-wrong">틀린 항목이 없습니다 🎉</div>';
+  } else {
+    wrongEntries.forEach(({item, result}) => {
+      const div = document.createElement('div');
+      div.className = 'wrong-item';
+      div.innerHTML = `
+        <div class="wi-head">
+          <span class="wi-no">No.${String(item.no).padStart(3,'0')}</span>
+          <span class="wi-pattern">${renderPatternText(item.pattern)}</span>
+        </div>
+        <div class="wi-meaning"><b>${item.situation}</b> — ${item.vibe}</div>
+        <div class="wi-mypick">내가 고른 답: ${result.chosenSituation} — ${result.chosenVibe}</div>
+        <div class="wi-example">${item.example}</div>
+      `;
+      wrongList.appendChild(div);
+    });
+  }
+
+  // "다음 카테고리" now points at whichever category follows the one just
+  // finished (전체 always points at the first real category in the list).
+  const upcoming = nextCategoryName();
+  el('nextCatLabel').textContent = upcoming;
+
+  showScreen('summary');
+}
+
+// returns the category that should be offered as "다음 카테고리" based on
+// the category the just-finished session used.
+function nextCategoryName(){
+  if(currentCategory === '__ALL__' || !categoryOrder.includes(currentCategory)){
+    return categoryOrder[0];
+  }
+  const idx = categoryOrder.indexOf(currentCategory);
+  return categoryOrder[(idx + 1) % categoryOrder.length];
+}
+
+function setCategoryAndStart(catValue){
+  currentCategory = catValue;
+  pool = currentCategory === '__ALL__' ? DATA.slice() : DATA.filter(d => d.cat === currentCategory);
+  startSession();
+}
+
+// ---------- error banner (diagnostic safety net) ----------
+// The actual banner + window.onerror handler are registered by the tiny
+// bootstrap script in <head> (so they work even if this script fails to
+// parse). Runtime errors caught here just reuse that same function.
+function showError(msg){
+  window.__showAppError(msg);
+}
+
+function safe(fn){
+  return function(...args){
+    try { fn.apply(this, args); }
+    catch(err){ showError(err.message); }
+  };
+}
+
+// ---------- events + init ----------
+function init(){
+  el('startBtn').addEventListener('click', safe(() => {
+    const select = el('categorySelect');
+    select.blur(); // dismiss the iOS picker wheel before reading its value
+    setCategoryAndStart(select.value);
+  }));
+
+  el('retryBtn').addEventListener('click', safe(reshuffleSameQuestion));
+  el('nextBtn').addEventListener('click', safe(advanceQuestion));
+  el('backBtn').addEventListener('click', safe(goHome));
+  el('summaryHomeBtn').addEventListener('click', safe(goHome));
+  el('summaryRetryBtn').addEventListener('click', safe(() => setCategoryAndStart(currentCategory)));
+  el('summaryNextCatBtn').addEventListener('click', safe(() => setCategoryAndStart(nextCategoryName())));
+
+  computeCategoryOrder();
+  goHome();
+  if(window.__diag) window.__diag('diag: app ready ✓');
+}
+
+if(document.readyState === 'loading'){
+  document.addEventListener('DOMContentLoaded', safe(init));
+} else {
+  safe(init)();
+}
+</script>
+</body>
+</html>
