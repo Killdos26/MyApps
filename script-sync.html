@@ -750,6 +750,16 @@
     fetchViaProxy('https://www.youtube.com/watch?v=' + id)
       .then(function(html){
         debugLog('watch 페이지 HTML 수신 완료, "ytInitialPlayerResponse" 탐색 중...');
+
+        // Diagnostics: figure out what we actually got back
+        debugLog('페이지 앞부분 미리보기: ' + JSON.stringify(html.slice(0, 200)));
+        debugLog('포함 여부 — ytInitialData: ' + (html.indexOf('ytInitialData') !== -1) +
+                 ', ytInitialPlayerResponse(대소문자무시): ' + (/ytinitialplayerresponse/i.test(html)) +
+                 ', consent: ' + (html.indexOf('consent.youtube.com') !== -1 || /before you continue/i.test(html)) +
+                 ', captcha: ' + (/captcha|unusual traffic|are you a robot/i.test(html)) +
+                 ', title태그: ' + (function(){ var m = html.match(/<title>([^<]*)<\/title>/i); return m ? m[1] : '(없음)'; })()
+        );
+
         var jsonStr = extractJsonAfterMarker(html, 'ytInitialPlayerResponse');
         if(!jsonStr) throw new Error('영상 페이지에서 자막 정보를 찾지 못했습니다');
         debugLog('JSON 추출 성공, 길이: ' + jsonStr.length + '자, 파싱 중...');
