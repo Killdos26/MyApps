@@ -85,6 +85,22 @@
   .manual-controls button{ padding: 9px 12px; }
   .manual-controls button.wide{ flex: 1 1 auto; }
 
+  .debug-panel{ background: var(--panel); border:1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin-bottom:14px; }
+  .debug-panel summary{ cursor:pointer; font-size:13px; font-weight:600; color: var(--text-dim); list-style:none; display:flex; align-items:center; gap:6px; }
+  .debug-panel summary::-webkit-details-marker{ display:none; }
+  .debug-panel summary:before{ content:"▸"; color: var(--accent2); font-size:11px; }
+  .debug-panel[open] summary:before{ content:"▾"; }
+  .debug-panel .body{ margin-top:12px; }
+  .debug-actions{ display:flex; gap:8px; margin-bottom:8px; }
+  .debug-log{
+    background: #08090a; border:1px solid var(--line); border-radius:8px; padding:10px;
+    font-family: var(--mono); font-size:11px; line-height:1.6; color: #9fe6c8;
+    max-height: 260px; overflow-y:auto; white-space:pre-wrap; word-break:break-all;
+  }
+  .debug-log .dbg-err{ color: var(--danger); }
+  .debug-log .dbg-warn{ color: var(--accent); }
+  .debug-log .dbg-line{ color: var(--text-faint); }
+
   .controls-row{ display:flex; gap:8px; align-items:center; margin-bottom: 10px; flex-wrap:wrap; }
   .controls-row select{ flex: 1 1 140px; min-width:120px; }
   .controls-row .spacer{ flex:1 1 auto; }
@@ -169,6 +185,17 @@
     </div>
   </details>
 
+  <details class="debug-panel" id="debugPanel" open>
+    <summary>디버그 로그 (개발 중 확인용)</summary>
+    <div class="body">
+      <div class="debug-actions">
+        <button id="debugCopyBtn">로그 복사</button>
+        <button id="debugClearBtn">지우기</button>
+      </div>
+      <div class="debug-log" id="debugLog"></div>
+    </div>
+  </details>
+
   <div class="card">
     <div class="controls-row">
       <select id="langSelect" disabled>
@@ -237,6 +264,9 @@
   var manualMinus = document.getElementById('manualMinus');
   var manualPlus = document.getElementById('manualPlus');
   var manualResetBtn = document.getElementById('manualReset');
+  var debugLogEl = document.getElementById('debugLog');
+  var debugCopyBtn = document.getElementById('debugCopyBtn');
+  var debugClearBtn = document.getElementById('debugClearBtn');
 
   var langSelect = document.getElementById('langSelect');
   var addLangBtn = document.getElementById('addLangBtn');
@@ -296,6 +326,31 @@
   function hideStatus(){
     statusMsg.className = 'status-msg';
   }
+
+  function debugLog(msg, level){
+    var ts = new Date().toTimeString().slice(0,8);
+    var cls = level === 'error' ? 'dbg-err' : (level === 'warn' ? 'dbg-warn' : 'dbg-line');
+    var line = document.createElement('div');
+    line.className = cls;
+    line.textContent = '[' + ts + '] ' + msg;
+    debugLogEl.appendChild(line);
+    debugLogEl.scrollTop = debugLogEl.scrollHeight;
+    if(level === 'error') console.error('[ScriptSync]', msg);
+    else console.log('[ScriptSync]', msg);
+  }
+
+  debugCopyBtn.addEventListener('click', function(){
+    var text = Array.prototype.map.call(debugLogEl.children, function(el){ return el.textContent; }).join('\n');
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){
+        debugCopyBtn.textContent = '복사됨!';
+        setTimeout(function(){ debugCopyBtn.textContent = '로그 복사'; }, 1200);
+      }).catch(function(){
+        debugLog('클립보드 복사 실패 (권한 문제일 수 있음)', 'warn');
+      });
+    }
+  });
+  debugClearBtn.addEventListener('click', function(){ debugLogEl.innerHTML = ''; });
 
   // ---------- Transcript parsing ----------
   function parseTranscript(raw){
@@ -475,15 +530,18 @@
     sendCommand('playVideo', []);
   }
 
+  var loggedPlayerReady = false;
   window.addEventListener('message', function(e){
     if(typeof e.data !== 'string') return;
     var data;
     try{ data = JSON.parse(e.data); }catch(err){ return; }
     if(data.event === 'infoDelivery' && data.info){
+      if(!loggedPlayerReady){ debugLog('플레이어 postMessage 수신 시작 (infoDelivery)'); loggedPlayerReady = true; }
       playerReady = true;
       if(typeof data.info.currentTime === 'number') currentTimeVal = data.info.currentTime;
       if(typeof data.info.duration === 'number') durationVal = data.info.duration;
     } else if(data.event === 'onReady'){
+      if(!loggedPlayerReady){ debugLog('플레이어 postMessage 수신 시작 (onReady)'); loggedPlayerReady = true; }
       playerReady = true;
     }
   });
@@ -602,6 +660,8 @@
     ytFrame.style.display = 'block';
     ytFrame.src = 'https://www.youtube.com/embed/' + id + '?enablejsapi=1&rel=0&playsinline=1';
     manualOpenLink.href = 'https://www.youtube.com/watch?v=' + id;
+    loggedPlayerReady = false;
+    debugLog('영상 로드: id=' + id + ', origin=' + window.location.origin + ', protocol=' + window.location.protocol);
     startListeningHandshake();
     startPolling();
   }
@@ -619,19 +679,30 @@
   function fetchViaProxy(targetUrl){
     var attempt = function(i){
       if(i >= CORS_PROXIES.length) return Promise.reject(new Error('모든 프록시 요청이 실패했습니다'));
-      return fetch(CORS_PROXIES[i](targetUrl))
+      var proxyUrl = CORS_PROXIES[i](targetUrl);
+      debugLog('프록시 #' + (i+1) + ' 요청: ' + proxyUrl);
+      return fetch(proxyUrl)
         .then(function(res){
+          debugLog('프록시 #' + (i+1) + ' 응답: HTTP ' + res.status + (res.ok ? '' : ' (실패)'));
           if(!res.ok) throw new Error('HTTP ' + res.status);
           return res.text();
         })
-        .catch(function(){ return attempt(i+1); });
+        .then(function(text){
+          debugLog('프록시 #' + (i+1) + ' 본문 길이: ' + text.length + '자');
+          return text;
+        })
+        .catch(function(err){
+          debugLog('프록시 #' + (i+1) + ' 실패: ' + (err && err.message ? err.message : err), 'warn');
+          return attempt(i+1);
+        });
     };
     return attempt(0);
   }
 
   function extractJsonAfterMarker(html, marker){
     var idx = html.indexOf(marker);
-    if(idx === -1) return null;
+    if(idx === -1){ debugLog('마커 "' + marker + '"를 응답에서 찾지 못함', 'warn'); return null; }
+    debugLog('마커 "' + marker + '" 위치: ' + idx);
     var start = html.indexOf('{', idx);
     if(start === -1) return null;
     var depth = 0;
@@ -649,6 +720,7 @@
         else if(ch === '}'){ depth--; if(depth === 0) return html.slice(start, i+1); }
       }
     }
+    debugLog('중괄호 매칭 실패 (JSON 끝을 찾지 못함)', 'warn');
     return null;
   }
 
@@ -673,16 +745,29 @@
     autoFetchBtn.disabled = true;
     autoFetchBtn.textContent = '가져오는 중...';
     showStatus('공용 프록시를 통해 자막 목록을 확인하는 중입니다...', 'ok');
+    debugLog('===== 자동 가져오기 시작 (video id: ' + id + ') =====');
 
     fetchViaProxy('https://www.youtube.com/watch?v=' + id)
       .then(function(html){
+        debugLog('watch 페이지 HTML 수신 완료, "ytInitialPlayerResponse" 탐색 중...');
         var jsonStr = extractJsonAfterMarker(html, 'ytInitialPlayerResponse');
         if(!jsonStr) throw new Error('영상 페이지에서 자막 정보를 찾지 못했습니다');
-        var playerData = JSON.parse(jsonStr);
+        debugLog('JSON 추출 성공, 길이: ' + jsonStr.length + '자, 파싱 중...');
+        var playerData;
+        try{
+          playerData = JSON.parse(jsonStr);
+        }catch(parseErr){
+          debugLog('JSON.parse 실패: ' + parseErr.message, 'error');
+          throw new Error('자막 정보 JSON 파싱 실패');
+        }
         var tracks = (playerData.captions &&
                        playerData.captions.playerCaptionsTracklistRenderer &&
                        playerData.captions.playerCaptionsTracklistRenderer.captionTracks) || [];
-        if(tracks.length === 0) throw new Error('이 영상에는 자막이 없습니다');
+        debugLog('발견된 자막 트랙 수: ' + tracks.length);
+        tracks.forEach(function(t, idx){
+          debugLog('  트랙[' + idx + ']: ' + (t.languageCode||'?') + ' / ' + (t.name && t.name.simpleText || '') + (t.kind==='asr' ? ' (자동생성)' : '') );
+        });
+        if(tracks.length === 0) throw new Error('이 영상에는 자막이 없습니다 (captionTracks 비어있음)');
 
         showStatus('자막 ' + tracks.length + '개 언어를 내려받는 중입니다...', 'ok');
 
@@ -690,13 +775,17 @@
         var toFetch = tracks.slice(0, maxTracks);
         var results = { added: 0, firstLabel: null };
 
-        return toFetch.reduce(function(chain, track){
+        return toFetch.reduce(function(chain, track, idx){
           return chain.then(function(){
+            debugLog('트랙[' + idx + '] (' + track.languageCode + ') 다운로드 시작...');
             var capUrl = track.baseUrl + (track.baseUrl.indexOf('?') >= 0 ? '&' : '?') + 'fmt=json3';
             return fetchViaProxy(capUrl)
               .then(function(text){
-                var capData = JSON.parse(text);
+                var capData;
+                try{ capData = JSON.parse(text); }
+                catch(e){ debugLog('트랙[' + idx + '] JSON 파싱 실패: ' + e.message, 'warn'); return; }
                 var cues = json3ToCues(capData);
+                debugLog('트랙[' + idx + '] 파싱된 줄 수: ' + cues.length);
                 if(cues.length === 0) return;
                 var label = (track.name && track.name.simpleText) ? track.name.simpleText : (track.languageCode || '자막');
                 if(track.kind === 'asr') label += ' (자동생성)';
@@ -704,7 +793,7 @@
                 results.added++;
                 if(!results.firstLabel) results.firstLabel = label;
               })
-              .catch(function(){ /* skip this one language, keep going */ });
+              .catch(function(err){ debugLog('트랙[' + idx + '] 실패: ' + (err && err.message ? err.message : err), 'warn'); });
           });
         }, Promise.resolve()).then(function(){ return results; });
       })
@@ -712,10 +801,12 @@
         if(!results.added) throw new Error('자막 내용을 가져오지 못했습니다');
         renderLangOptions();
         setActiveLang(results.firstLabel);
+        debugLog('===== 완료: ' + results.added + '개 언어 추가됨 =====');
         showStatus(results.added + '개 언어 자막을 자동으로 가져왔습니다.', 'ok');
       })
       .catch(function(err){
         var msg = (err && err.message) ? err.message : '알 수 없는 오류';
+        debugLog('===== 최종 실패: ' + msg + ' =====', 'error');
         showStatus('자동 가져오기 실패: ' + msg + '. 아래 "+ 스크립트 추가"로 수동으로 붙여넣어 주세요.', 'error');
       })
       .finally(function(){
