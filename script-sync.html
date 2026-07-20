@@ -68,6 +68,23 @@
   .filmstrip{ height:4px; width:100%; background: linear-gradient(90deg, var(--line) 0%, var(--line) 100%); border-radius:4px; overflow:hidden; margin-bottom:14px; }
   .filmstrip-fill{ height:100%; width:0%; background: var(--accent); transition: width .25s linear; }
 
+  .manual-sync{ background: var(--panel); border:1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin-bottom:14px; }
+  .manual-sync summary{ cursor:pointer; font-size:13px; font-weight:600; color: var(--text-dim); list-style:none; display:flex; align-items:center; gap:6px; }
+  .manual-sync summary::-webkit-details-marker{ display:none; }
+  .manual-sync summary:before{ content:"▸"; color: var(--accent); font-size:11px; }
+  .manual-sync[open] summary:before{ content:"▾"; }
+  .manual-sync .body{ margin-top:12px; }
+  .manual-sync .desc{ font-size:12px; color: var(--text-faint); line-height:1.6; margin-bottom:12px; }
+  .manual-open-link{
+    display:inline-flex; align-items:center; gap:6px; font-size:13px; color: var(--accent);
+    text-decoration:none; border:1px solid var(--accent-line); background: var(--accent-soft);
+    padding:8px 12px; border-radius:8px; margin-bottom:12px;
+  }
+  .manual-controls{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .manual-time{ font-family: var(--mono); font-size: 20px; color: var(--text); min-width:78px; text-align:center; }
+  .manual-controls button{ padding: 9px 12px; }
+  .manual-controls button.wide{ flex: 1 1 auto; }
+
   .controls-row{ display:flex; gap:8px; align-items:center; margin-bottom: 10px; flex-wrap:wrap; }
   .controls-row select{ flex: 1 1 140px; min-width:120px; }
   .controls-row .spacer{ flex:1 1 auto; }
@@ -137,6 +154,21 @@
 
   <div class="filmstrip"><div class="filmstrip-fill" id="filmstripFill"></div></div>
 
+  <details class="manual-sync" id="manualSyncBox">
+    <summary>임베드 영상이 재생 안 될 때 — 수동 동기화 모드</summary>
+    <div class="body">
+      <div class="desc">유튜브 앱이나 다른 탭에서 영상을 따로 재생하면서, 같은 순간에 아래 "재생 시작"을 눌러주세요. 내부 타이머로 스크립트가 동기화됩니다. 살짝 어긋나면 ±5초로 보정하세요.</div>
+      <a class="manual-open-link" id="manualOpenLink" href="#" target="_blank" rel="noopener">▶ 유튜브에서 영상 열기</a>
+      <div class="manual-controls">
+        <button id="manualMinus" title="5초 뒤로">-5초</button>
+        <span class="manual-time" id="manualTimeDisplay">0:00</span>
+        <button id="manualPlus" title="5초 앞으로">+5초</button>
+        <button class="primary wide" id="manualPlayPause">▶ 재생 시작</button>
+        <button id="manualReset">초기화</button>
+      </div>
+    </div>
+  </details>
+
   <div class="card">
     <div class="controls-row">
       <select id="langSelect" disabled>
@@ -185,6 +217,13 @@
   var activeCueIndex = -1;
   var pollTimer = null;
 
+  // Manual sync fallback (used when embedded iframe playback doesn't work,
+  // e.g. when the page is opened from a local file/content:// URI)
+  var manualMode = false;
+  var manualRunning = false;
+  var manualBaseTime = 0;
+  var manualRunStartPerf = 0;
+
   // ---------- DOM ----------
   var urlInput = document.getElementById('urlInput');
   var loadBtn = document.getElementById('loadBtn');
@@ -192,6 +231,12 @@
   var playerPlaceholder = document.getElementById('playerPlaceholder');
   var filmstripFill = document.getElementById('filmstripFill');
   var ytFrame = document.getElementById('ytFrame');
+  var manualOpenLink = document.getElementById('manualOpenLink');
+  var manualTimeDisplay = document.getElementById('manualTimeDisplay');
+  var manualPlayPause = document.getElementById('manualPlayPause');
+  var manualMinus = document.getElementById('manualMinus');
+  var manualPlus = document.getElementById('manualPlus');
+  var manualResetBtn = document.getElementById('manualReset');
 
   var langSelect = document.getElementById('langSelect');
   var addLangBtn = document.getElementById('addLangBtn');
@@ -263,7 +308,36 @@
     if(/\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->/.test(raw)){
       return parseVTTorSRT(raw, false);
     }
+    // Korean YouTube transcript-panel copy: each line starts with a compact
+    // timestamp immediately followed by a duplicate human-readable label
+    // (e.g. "1:061분 6초..." meaning 1:06 + "1분 6초"), with occasional
+    // unrelated cast-info blocks mixed in (no timestamp prefix -> skipped).
+    if(/^\d{1,2}(?::\d{2}){1,2}(?:\d+시간\s*)?(?:\d+분(?:\s*\d+초)?|\d+초)/m.test(raw)){
+      var kr = parseKoreanCaptionCopy(raw);
+      if(kr.length > 0) return kr;
+    }
     return parseCopiedYouTubeFormat(raw);
+  }
+
+  function parseKoreanCaptionCopy(raw){
+    var lines = raw.split('\n');
+    var cues = [];
+    var re = /^(\d{1,2}(?::\d{2}){1,2})(?:\d+시간\s*)?(?:\d+분(?:\s*\d+초)?|\d+초)(.*)$/;
+    lines.forEach(function(line){
+      line = line.trim();
+      if(!line) return;
+      var m = line.match(re);
+      if(m){
+        var start = timeToSeconds(m[1]);
+        var text = m[2].trim();
+        if(text) cues.push({ start: start, text: text });
+      }
+      // non-matching lines (cast bios, "...더보기", blank separators) are skipped
+    });
+    for(var k=0;k<cues.length;k++){
+      cues[k].end = (k+1 < cues.length) ? cues[k+1].start : cues[k].start + 6;
+    }
+    return cues;
   }
 
   function parseVTTorSRT(raw, isVTT){
@@ -391,6 +465,12 @@
   }
 
   function seekTo(seconds){
+    if(manualMode){
+      manualBaseTime = Math.max(0, seconds);
+      if(manualRunning) manualRunStartPerf = performance.now();
+      renderManualTime();
+      return;
+    }
     sendCommand('seekTo', [seconds, true]);
     sendCommand('playVideo', []);
   }
@@ -408,11 +488,61 @@
     }
   });
 
+  // ---------- Manual sync clock (fallback when embed playback doesn't work) ----------
+  function manualCurrentTime(){
+    if(!manualRunning) return manualBaseTime;
+    return manualBaseTime + (performance.now() - manualRunStartPerf) / 1000;
+  }
+  function renderManualTime(){
+    manualTimeDisplay.textContent = formatTime(manualCurrentTime());
+  }
+  function manualPlay(){
+    manualMode = true;
+    if(manualRunning) return;
+    manualRunning = true;
+    manualRunStartPerf = performance.now();
+    manualPlayPause.textContent = '⏸ 일시정지';
+  }
+  function manualPause(){
+    if(manualRunning){
+      manualBaseTime = manualCurrentTime();
+      manualRunning = false;
+    }
+    manualPlayPause.textContent = '▶ 재생 시작';
+  }
+  function manualNudge(delta){
+    manualMode = true;
+    manualBaseTime = Math.max(0, manualCurrentTime() + delta);
+    if(manualRunning) manualRunStartPerf = performance.now();
+    renderManualTime();
+  }
+  function manualResetClock(){
+    manualBaseTime = 0;
+    manualRunning = false;
+    manualPlayPause.textContent = '▶ 재생 시작';
+    renderManualTime();
+  }
+
+  manualPlayPause.addEventListener('click', function(){
+    if(manualRunning) manualPause(); else manualPlay();
+  });
+  manualMinus.addEventListener('click', function(){ manualNudge(-5); });
+  manualPlus.addEventListener('click', function(){ manualNudge(5); });
+  manualResetBtn.addEventListener('click', manualResetClock);
+  setInterval(function(){ if(manualRunning) renderManualTime(); }, 250);
+
   // ---------- Highlight sync ----------
   function updateHighlight(){
-    if(!playerReady || activeCues.length === 0) return;
-    var current = currentTimeVal;
-    var duration = durationVal;
+    if(activeCues.length === 0) return;
+    var current, duration;
+    if(manualMode){
+      current = manualCurrentTime();
+      duration = 0;
+    } else {
+      if(!playerReady) return;
+      current = currentTimeVal;
+      duration = durationVal;
+    }
     if(duration > 0){
       filmstripFill.style.width = Math.min(100, (current/duration)*100) + '%';
     }
@@ -467,9 +597,11 @@
     currentTimeVal = 0;
     durationVal = 0;
     currentVideoId = id;
+    manualResetClock();
     playerPlaceholder.style.display = 'none';
     ytFrame.style.display = 'block';
     ytFrame.src = 'https://www.youtube.com/embed/' + id + '?enablejsapi=1&rel=0&playsinline=1';
+    manualOpenLink.href = 'https://www.youtube.com/watch?v=' + id;
     startListeningHandshake();
     startPolling();
   }
