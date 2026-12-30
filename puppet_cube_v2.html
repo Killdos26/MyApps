@@ -682,6 +682,8 @@
     ];
 
     const FACE_ORDER = ['U', 'F', 'R', 'D', 'L', 'B'];
+    // 색상 입력 화면의 순서: 흰색 → 옆면 한 바퀴(초록·빨강·파랑·주황) → 노랑
+    const INPUT_ORDER = ['U', 'F', 'R', 'B', 'L', 'D'];
     const OPPOSITE_FACE = { U: 'D', D: 'U', F: 'B', B: 'F', R: 'L', L: 'R' };
     const FACE_META = {
       U: { name: '흰색', title: 'U 윗면·흰색 (2×2)', hex: '#f8fafc', txt: '#0f172a', axis: 'y', layer: 1, dir: 1 },
@@ -1007,7 +1009,7 @@
       if (!row) return;
       row.innerHTML = '';
       const items = [
-        ...FACE_ORDER.map(f => ({ key: f, label: f, bg: FACE_META[f].hex, txt: FACE_META[f].txt })),
+        ...INPUT_ORDER.map(f => ({ key: f, label: f, bg: FACE_META[f].hex, txt: FACE_META[f].txt })),
         { key: '', label: '지움', bg: '#334155', txt: '#e2e8f0' }
       ];
       for (const it of items) {
@@ -1449,10 +1451,10 @@
       const grid = $('net-grid');
       if (grid) {
         grid.innerHTML = '';
-        for (const f of FACE_ORDER) {
+        for (const f of INPUT_ORDER) {
           const card = document.createElement('div');
           card.className = 'net-face-card';
-          card.innerHTML = `<div class="net-face-title">${FACE_META[f].title}</div>${buildFaceSvgHTML(f)}`;
+          card.innerHTML = `<div class="net-face-title">${INPUT_ORDER.indexOf(f) + 1}. ${FACE_META[f].title}</div>${buildFaceSvgHTML(f)}`;
           grid.appendChild(card);
         }
       }
