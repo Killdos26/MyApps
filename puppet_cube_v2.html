@@ -610,13 +610,17 @@
         </div>
         <button class="btn-secondary" style="padding:6px 10px;white-space:nowrap;" onclick="closeCamera()">닫기</button>
       </div>
+      <div class="mode-row">
+        <button id="cam-mode-cube" class="tab-btn" onclick="setCamMode('cube')">정육면체일 때</button>
+        <button id="cam-mode-free" class="tab-btn" onclick="setCamMode('free')">변형된 모양일 때</button>
+      </div>
       <div id="cam-dots" class="cam-dots"></div>
       <div class="cam-stage">
         <canvas id="cam-canvas" width="600" height="800"></canvas>
         <div id="cam-msg" class="cam-msg"></div>
       </div>
-      <label style="display:flex;align-items:center;gap:8px;font-size:11px;color:#cbd5e1;">격자 크기
-        <input id="cam-size" type="range" min="50" max="230" style="flex:1;accent-color:var(--accent);" oninput="camGrid.s=Number(this.value);drawCamera()" />
+      <label style="display:flex;align-items:center;justify-content:flex-end;gap:8px;font-size:11px;color:#cbd5e1;"><span id="cam-size-label">틀 크기</span>
+        <input id="cam-size" type="range" min="50" max="145" style="flex:1;accent-color:var(--accent);" oninput="camGrid.s=Number(this.value);drawCamera()" />
         <button class="btn-secondary" style="padding:6px 9px;font-size:11px;" onclick="rotateCamGrid()">↻ 90°</button>
       </label>
       <div id="cam-live-btns" style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px;">
@@ -1104,7 +1108,6 @@
       colorInputData = prev.colorInputData;
       hiddenCoreInputData = prev.hiddenCoreInputData;
       autoPredictedMap = prev.autoPredictedMap;
-      camUnverified = new Set();
       moveHistory = [];
       if (autoPredictOn) runAutoPredict();
       renderAsymmetricNetUI();
@@ -1188,7 +1191,6 @@
       pushColorUndo();
       const key = `${face}:${idx}`;
       delete autoPredictedMap[key];
-      camUnverified.delete(FACE_TILE_IDS[face][idx]);
       colorInputData[face][idx] = selectedColor;
       moveHistory = [];
       if (autoPredictOn) runAutoPredict();
@@ -1202,7 +1204,6 @@
       pushColorUndo();
       const key = `H:${face}:${idx}`;
       delete autoPredictedMap[key];
-      camUnverified.delete(HIDDEN_CORE_TILE_IDS[face][idx]);
       hiddenCoreInputData[face][idx] = selectedColor;
       moveHistory = [];
       if (autoPredictOn) runAutoPredict();
@@ -1224,7 +1225,6 @@
         }
       }
       autoPredictedMap = {};
-      dropCoveredCameraTiles();
 
       let changed = true;
       let iter = 0;
@@ -1261,7 +1261,6 @@
 
         // Rule 2: Visible mixed centers (D_C=D[8], L_C=L[8], B_C=B[8]) form cyclic (D, B, L)
         const cD = colorInputData.D[8], cL = colorInputData.L[8], cB = colorInputData.B[8];
-        if (camUnverified.size) continue;   // 가려진 칸을 걸러내기 전에는 센터를 추론하지 않는다
         const cArr = [cD, cB, cL];
         const cEmpty = cArr.map((v, k) => v ? -1 : k).filter(k => k >= 0);
         if (cEmpty.length === 1) {
@@ -1296,7 +1295,6 @@
         }
       }
 
-      if (dropCoveredCameraTiles()) { runAutoPredict(); return; }   // 잘못된 색이 빠졌으니 처음부터 다시 추론
       deduceHiddenEdges();
 
       const predCount = Object.keys(autoPredictedMap).length;
@@ -1402,13 +1400,6 @@
         hiddenHint = { text: '보이는 칸부터 칠해 주세요. 확정되는 칸은 자동으로 채워집니다.' };
         return;
       }
-      if (camUnverified.size) {
-        const bad = CORNER_SLOTS.filter(s => { const c = s.stickers.map(([f, i]) => colorInputData[f][i]); return c.every(Boolean) && !identifyCorner(c); }).map(s => s.name);
-        hiddenHint = bad.length
-          ? { bad: true, text: `⚠️ ${bad.join(', ')} 코너의 세 색이 실제 조각과 맞지 않습니다. 잘못 읽힌 모서리 칸을 고쳐 주세요.` }
-          : { text: '<b>모서리 칸</b>을 모두 채워 주세요. 그러면 카메라가 읽은 칸 중 블록에 가려진 칸을 걸러내고 나머지를 추론합니다.' };
-        return;
-      }
       if (free && !deduceCenters()) {
         hiddenHint = { bad: true, text: '⚠️ 센터(각 면 가운데 칸) 색이 서로 맞지 않습니다. 다시 확인해 주세요.' };
         return;
@@ -1420,8 +1411,15 @@
       }
       if (r.status !== 'ok') {
         const bad = CORNER_SLOTS.filter(s => { const c = s.stickers.map(([f, i]) => colorInputData[f][i]); return c.every(Boolean) && !identifyCorner(c); }).map(s => s.name);
+        const cornersKnown = !!getCoveredTiles(), shapeNow = createShapeFromColors(colorInputData), cubeNow = isShapeCube(shapeNow);
+        const ids = CORNER_SLOTS.map(s => identifyCorner(s.stickers.map(([f, i]) => colorInputData[f][i])));
+        if (free && cornersKnown && (new Set(ids.map(c => c.id)).size !== 8 || ids.reduce((a, c) => a + c.ori, 0) % 3 || findShapeOverlap(shapeNow))) {
+          hiddenHint = { bad: true, text: '⚠️ 모서리 색이 실제 큐브에서 나올 수 없는 조합입니다. 잘못 읽힌 모서리 칸이 있는지 실물과 비교해 주세요.' };
+          return;
+        }
         hiddenHint = !free ? { text: '보이는 39칸을 모두 채우면 숨은 칸을 추론합니다.' }
           : bad.length ? { bad: true, text: `⚠️ ${bad.join(', ')} 코너의 세 색이 실제 조각과 맞지 않습니다. 다시 확인해 주세요.` }
+          : cornersKnown && !cubeNow ? { text: '✅ <b>모서리 색을 모두 알았습니다.</b> 나머지 칸은 정육면체로 만든 뒤에 찍거나 칠하는 게 훨씬 쉽습니다.<br/>아래 버튼으로 수순을 보고, 앱과 실물을 똑같이 돌려 주세요.<br/><button class="btn-cyan" style="margin-top:8px;width:100%;" onclick="switchTab(3);solveCubeShapeOnly()">🧊 정육면체 만들기</button>' }
           : r.status === 'many' ? { text: '아직 경우의 수가 많습니다. 보이는 엣지(변 가운데 칸)를 더 칠해 주세요.' }
           : { text: '모서리 칸과 가운데 칸(센터)을 먼저 채우면 나머지를 추론합니다.' };
         return;
@@ -1593,18 +1591,21 @@
 
     // ---- 카메라 입력: 면마다 3×3 격자를 맞춰 색을 읽는다. 영상은 기기 안에서만 처리하고 저장·전송하지 않는다.
     const CAM_HELP = {
-      U: '1×1 코너가 화면 왼쪽 위(아래층)에 오게 위에서 내려다봅니다.',
-      F: '앞면입니다. 1×1 코너는 뒤에 숨어 보이지 않습니다.',
+      U: '위에서 내려다본 면입니다. 화면 위쪽이 큐브 뒤쪽입니다.',
+      F: '앞면입니다.',
       R: '앞면에서 큐브를 왼쪽으로 90° 돌린 면입니다.',
-      B: '다시 왼쪽으로 90° 돌린 면입니다. 1×1 코너(파랑)가 오른쪽 아래에 보입니다.',
-      L: '다시 왼쪽으로 90° 돌린 면입니다. 1×1 코너(주황)가 왼쪽 아래에 보입니다.',
-      D: '앞면으로 돌아와 큐브를 뒤로 눕혀 바닥을 봅니다. 1×1 코너(노랑)가 왼쪽 아래에 보입니다.'
+      B: '앞면에서 큐브를 옆으로 180° 돌린 뒷면입니다. 1×1 코너(파랑)가 오른쪽 아래에 보입니다.',
+      L: '앞면에서 큐브를 오른쪽으로 90° 돌린 면입니다. 1×1 코너(주황)가 왼쪽 아래에 보입니다.',
+      D: '앞면에서 큐브를 뒤로 눕혀 본 바닥입니다. 1×1 코너(노랑)가 왼쪽 아래에 보입니다.'
     };
+    // 변형된 모양: 위·앞·뒤·아래 네 면이면 코너마다 두 색을 알게 되어 나머지 한 색은 계산된다
+    const CAM_FREE_FACES = ['U', 'F', 'B', 'D', 'R', 'L'];
+    let camMode = 'cube', camFaces = INPUT_ORDER, camKeep = false;
+    let camPins = [[190, 290], [410, 290], [190, 510], [410, 510]];
     let camStep = 0, camResults = {}, camStream = null, camVideo = null, camStill = null, camRaf = 0, camSession = 0, camStarting = -1;
-    let camGrid = { x: 300, y: 400, s: 130, rot: 0 };
+    let camGrid = { x: 300, y: 400, s: 110, rot: 0 };   // 정육면체용 4×4 틀 (s = 작은 칸 한 변)
     let camManual = {};              // 촬영 후 직접 고친 칸
-    let camColors = new Array(9).fill('');
-    let camUnverified = new Set();   // 아직 '가려진 칸'인지 확인 못 한 카메라 색
+    let camColors = [];
 
     function classifyColor(r, g, b) {
       const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, s = mx ? d / mx : 0;
@@ -1619,26 +1620,61 @@
       if (hue < 175) return 'F';
       return 'B';
     }
-    // 화면 격자 k(0~8, 왼쪽 위부터) → 면의 칸 번호. rot = 시계 방향 90° 단위로 돌아간 사진
-    function camCellIndex(k, rot) {
-      let r = (k / 3) | 0, c = k % 3;
-      for (let i = 0; i < rot; i++) [r, c] = [2 - c, r];
-      return r * 3 + c;
+    // 화면의 (행, 열) → 면의 (행, 열). rot = 시계 방향 90° 단위로 돌아간 사진, n = 한 변 칸 수
+    function camUnrotate(r, c, rot, n) {
+      for (let i = 0; i < rot; i++) [r, c] = [n - 1 - c, r];
+      return [r, c];
     }
-    function camPoint(k) {
-      return [camGrid.x + (k % 3 - 1) * camGrid.s, camGrid.y + (((k / 3) | 0) - 1) * camGrid.s];
+    // 정육면체 한 면(4×4 칸)에서 각 칸이 어느 스티커인지. 큰 블록은 여러 칸이 같은 스티커
+    const camLayouts = {};
+    function getCamLayout(face) {
+      if (camLayouts[face]) return camLayouts[face];
+      const v = FREE_VIEW[face], home = createShapeFromColors(createSolvedColorInput());
+      const cells = getFreeCells(face), at = [];
+      // 바깥으로 넓어지는 쪽은 항상 U·F·R 방향(좌표 +)
+      const c0 = v.right.some(x => x > 0) ? 0 : 1, r0 = v.up.some(x => x > 0) ? 1 : 0;
+      const depth = 'UFR'.includes(face) ? 2 : 1;
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+        const p = [0, 1, 2].map(a => FACE_TO_NORM[face][a] * depth + v.up[a] * (1 - (r - r0)) + v.right[a] * (c - c0 - 1));
+        const own = home.find(k => cornerVoxels(k).some(q => q.join() === p.map(x => x + 0).join()));
+        at.push(own ? `${face}_${own.name}` : cells[(r - r0) * 3 + (c - c0)].id);
+      }
+      // 읽을 자리: 스티커마다 가운데 3×3 중 자기 칸
+      const picks = [];
+      cells.forEach((t, i) => {
+        const r = ((i / 3) | 0) + r0, c = i % 3 + c0;
+        if (at[r * 4 + c] === t.id) picks.push({ t, r, c });
+      });
+      return (camLayouts[face] = { at, picks });
     }
-    function sampleCamColors(ctx) {
-      const half = Math.max(5, Math.round(camGrid.s * 0.1)), out = [];
-      for (let k = 0; k < 9; k++) {
-        const [x, y] = camPoint(k).map(Math.round);
-        if (x - half < 0 || y - half < 0 || x + half > 600 || y + half > 800) { out.push(''); continue; }
+    // 지금 면에서 읽을 점들: [{ t: 스티커, x, y }]
+    function getCamPoints() {
+      const face = camFaces[camStep], rot = camGrid.rot;
+      if (camMode === 'free') {
+        const cells = getFreeCells(face);
+        return camPins.map(([x, y], k) => {
+          const [r, c] = camUnrotate(k >> 1, k & 1, rot, 2);
+          return { t: cells[r * 6 + c * 2], x, y };
+        });
+      }
+      const pts = [];
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+        const [fr, fc] = camUnrotate(r, c, rot, 4);
+        const pick = getCamLayout(face).picks.find(p => p.r === fr && p.c === fc);
+        if (pick) pts.push({ t: pick.t, x: camGrid.x + (c - 1.5) * camGrid.s, y: camGrid.y + (r - 1.5) * camGrid.s });
+      }
+      return pts;
+    }
+    function sampleCamColors(ctx, pts) {
+      const half = camMode === 'free' ? 9 : Math.max(5, Math.round(camGrid.s * 0.12));
+      return pts.map(p => {
+        const x = Math.round(p.x), y = Math.round(p.y);
+        if (x - half < 0 || y - half < 0 || x + half > 600 || y + half > 800) return '';
         const px = ctx.getImageData(x - half, y - half, half * 2, half * 2).data;
         const ch = [[], [], []];
         for (let i = 0; i < px.length; i += 4) for (let j = 0; j < 3; j++) ch[j].push(px[i + j]);
-        out.push(classifyColor(...ch.map(a => a.sort((m, n) => m - n)[a.length >> 1])));
-      }
-      return out;
+        return classifyColor(...ch.map(a => a.sort((m, n) => m - n)[a.length >> 1]));
+      });
     }
     function drawCamera() {
       const cv = $('cam-canvas');
@@ -1651,33 +1687,59 @@
       if (!sw) return;
       const k = Math.max(600 / sw, 800 / sh);
       ctx.drawImage(src, (600 - sw * k) / 2, (800 - sh * k) / 2, sw * k, sh * k);
-      const read = sampleCamColors(ctx);
-      const face = INPUT_ORDER[camStep];
-      camColors = read.map((c, i) => camManual[i] !== undefined ? camManual[i] : c);
-      const cells = getFreeCells(face), s = camGrid.s;
+      const pts = getCamPoints(), face = camFaces[camStep], s = camGrid.s;
+      camColors = sampleCamColors(ctx, pts).map((c, i) => camManual[i] !== undefined ? camManual[i] : c);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      for (let i = 0; i < 9; i++) {
-        const [x, y] = camPoint(i), col = camColors[i], anchor = cells[camCellIndex(i, camGrid.rot)].id.endsWith('_DBL');
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-        ctx.strokeRect(x - s / 2, y - s / 2, s, s);
+      if (camMode === 'cube') {
+        // 실제 블록 경계를 그대로 그려서 큐브에 겹치기만 하면 되게 한다
+        const at = getCamLayout(face).at, id = (r, c) => { if (r < 0 || c < 0 || r > 3 || c > 3) return ''; const [a, b] = camUnrotate(r, c, camGrid.rot, 4); return at[a * 4 + b]; };
+        const x0 = camGrid.x - 2 * s, y0 = camGrid.y - 2 * s;
         ctx.beginPath();
-        ctx.arc(x, y, Math.max(13, s * 0.17), 0, Math.PI * 2);
-        ctx.fillStyle = col ? FACE_META[col].hex : '#334155';
-        ctx.fill();
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = camManual[i] !== undefined ? '#fde047' : '#0f172a';
-        ctx.stroke();
-        ctx.font = '700 ' + Math.max(14, s * 0.17) + 'px sans-serif';
-        ctx.fillStyle = col ? FACE_META[col].txt : '#e2e8f0';
-        ctx.fillText(anchor ? '🔒' : (col ? '' : '?'), x, y + 1);
+        for (let r = 0; r <= 4; r++) for (let c = 0; c <= 4; c++) {
+          if (c < 4 && id(r - 1, c) !== id(r, c)) { ctx.moveTo(x0 + c * s, y0 + r * s); ctx.lineTo(x0 + (c + 1) * s, y0 + r * s); }
+          if (r < 4 && id(r, c - 1) !== id(r, c)) { ctx.moveTo(x0 + c * s, y0 + r * s); ctx.lineTo(x0 + c * s, y0 + (r + 1) * s); }
+        }
+        ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(15,23,42,0.6)'; ctx.stroke();
+        ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
       }
-      // 격자의 위쪽 방향 표시
-      const up = [[0, -1], [1, 0], [0, 1], [-1, 0]][camGrid.rot], ax = camGrid.x + up[0] * s * 1.78, ay = camGrid.y + up[1] * s * 1.78;
+      const rad = camMode === 'free' ? 27 : Math.max(13, s * 0.2);
+      pts.forEach((p, i) => {
+        const col = camColors[i], anchor = p.t.id.endsWith('_DBL');
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+        if (camMode === 'free') {
+          // 가운데를 비워 어디를 읽는지 보이게 한다
+          ctx.lineWidth = 17; ctx.strokeStyle = '#fff'; ctx.stroke();
+          ctx.lineWidth = 11; ctx.strokeStyle = col ? FACE_META[col].hex : '#334155'; ctx.stroke();
+          ctx.lineWidth = 2; ctx.strokeStyle = '#0f172a'; ctx.stroke();
+          ctx.font = '800 20px sans-serif';
+          const label = anchor ? '1×1 코너' : ['왼쪽 위', '오른쪽 위', '왼쪽 아래', '오른쪽 아래'][i];
+          ctx.lineWidth = 5; ctx.strokeStyle = '#0f172a';
+          ctx.strokeText(label, p.x, p.y - 50);
+          ctx.fillStyle = '#fff';
+          ctx.fillText(label, p.x, p.y - 50);
+        } else {
+          ctx.fillStyle = col ? FACE_META[col].hex : '#334155';
+          ctx.fill();
+          ctx.lineWidth = 4; ctx.strokeStyle = '#0f172a'; ctx.stroke();
+        }
+        if (camManual[i] !== undefined) {
+          ctx.beginPath(); ctx.arc(p.x, p.y, rad + 9, 0, Math.PI * 2);
+          ctx.lineWidth = 4; ctx.strokeStyle = '#fde047'; ctx.stroke();
+        }
+        if (anchor || !col) {
+          ctx.font = '700 20px sans-serif';
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillText(anchor ? '🔒' : '?', p.x, p.y + 1);
+        }
+      });
+      // 화면에서 '면의 위쪽'이 어디인지
+      const pos = [[300, 26], [540, 400], [300, 774], [60, 400]][camGrid.rot];
       ctx.font = '800 24px sans-serif';
-      ctx.fillStyle = '#fde047';
-      ctx.fillText(['↑', '→', '↓', '←'][camGrid.rot] + ' ' + FREE_VIEW[face].top, Math.max(50, Math.min(550, ax)), Math.max(20, Math.min(780, ay)));
+      const up = ['↑', '→', '↓', '←'][camGrid.rot] + ' ' + FREE_VIEW[face].top;
+      ctx.lineWidth = 6; ctx.strokeStyle = '#0f172a'; ctx.strokeText(up, pos[0], pos[1]);
+      ctx.fillStyle = '#fde047'; ctx.fillText(up, pos[0], pos[1]);
     }
     function camLoop() {
       cancelAnimationFrame(camRaf);
@@ -1735,23 +1797,43 @@
       $('cam-still-btns').style.display = camStill ? 'grid' : 'none';
       $('cam-shoot').disabled = !camStream;
       $('cam-shoot').style.opacity = camStream ? '1' : '0.4';
-      const n = Object.keys(camResults).length;
-      const ap = $('cam-apply');
+      const n = Object.keys(camResults).length, ap = $('cam-apply'), ready = camReady();
       ap.style.display = n ? 'block' : 'none';
-      ap.textContent = n === 6 ? '✅ 여섯 면을 큐브에 적용' : `✅ 찍은 ${n}면만 적용 (나머지는 비움)`;
+      ap.className = ready ? 'btn-cyan' : 'btn-secondary';
+      ap.textContent = ready ? '✅ 충분합니다 · 큐브에 적용' : `지금까지 찍은 ${n}면만 적용`;
+    }
+    // 더 찍지 않아도 되는지: 변형된 모양은 코너마다 두 면 이상, 정육면체는 목록의 면 전부
+    function camReady() {
+      if (camMode === 'cube') return camFaces.every(f => camResults[f]);
+      return CORNER_SLOTS.every(s => s.name === 'DBL' || s.stickers.filter(([f]) => camResults[f] && camResults[f][`${f}_${s.name}`]).length >= 2);
+    }
+    function setCamMode(mode) {
+      camMode = mode;
+      camResults = {};
+      const blank = getTileRefs().filter(r => !tileColor(r));
+      // 이미 코너를 아는 상태(정육면체 만들기를 마친 뒤)라면 작은 칸이 있는 세 면만 더 찍으면 된다
+      camKeep = mode === 'cube' && blank.length > 0 && !!getCoveredTiles() && isShapeCube(createShapeFromColors(colorInputData)) && isSmallCornerHome(readFlat());
+      camFaces = mode === 'free' ? CAM_FREE_FACES : (camKeep ? ['B', 'L', 'D'] : INPUT_ORDER);
+      $('cam-mode-cube').classList.toggle('active', mode === 'cube');
+      $('cam-mode-free').classList.toggle('active', mode === 'free');
+      $('cam-size').style.display = $('cam-size-label').style.display = mode === 'free' ? 'none' : '';
+      goCamStep(0);
     }
     function goCamStep(n) {
       camStep = n;
       camStill = null;
       camManual = {};
       camGrid.rot = 0;
-      const f = INPUT_ORDER[n];
-      $('cam-title').textContent = `${n + 1}/6 · ${FREE_VIEW[f].name}면 (${f})`;
-      $('cam-desc').textContent = CAM_HELP[f] + ' 작은 3×3 칸에 격자를 맞추세요. 블록에 가려진 칸은 나중에 자동으로 지웁니다.';
+      const f = camFaces[n];
+      const extra = camMode === 'free' && n >= 4;
+      $('cam-title').textContent = `${n + 1}/${camMode === 'free' ? 4 : camFaces.length} · ${{ U: '윗면', F: '앞면', R: '오른쪽 면', B: '뒷면', L: '왼쪽 면', D: '아랫면' }[f]} (${f})`.replace(/^[56]\/4/, '추가');
+      $('cam-desc').textContent = CAM_HELP[f] + (camMode === 'free'
+        ? ' 점 4개를 네 귀퉁이 블록 위에 하나씩 끌어다 놓으세요. 블록 안이면 어디든 됩니다.' + (extra ? ' (안 찍어도 됩니다)' : '')
+        : ' 흰 선을 큐브 면에 겹치세요.');
       $('cam-size').value = camGrid.s;
       const dots = $('cam-dots');
       dots.innerHTML = '';
-      INPUT_ORDER.forEach((g, i) => {
+      camFaces.forEach((g, i) => {
         const b = document.createElement('button');
         b.textContent = FREE_VIEW[g].name + (camResults[g] ? ' ✓' : '');
         b.className = (camResults[g] ? 'done' : '') + (i === n ? ' now' : '');
@@ -1764,8 +1846,7 @@
     }
     function openCamera() {
       $('cam-modal').classList.add('open');
-      const first = INPUT_ORDER.findIndex(f => !camResults[f]);
-      goCamStep(first < 0 ? 0 : first);
+      setCamMode(liveShape && !isShapeCube(liveShape) ? 'free' : inputMode);
     }
     function closeCamera() {
       $('cam-modal').classList.remove('open');
@@ -1807,21 +1888,25 @@
     function retakeCamera() { goCamStep(camStep); }
     function rotateCamGrid() { camGrid.rot = (camGrid.rot + 1) % 4; drawCamera(); }
     function acceptCamFace() {
-      const out = new Array(9).fill('');
-      camColors.forEach((c, k) => { out[camCellIndex(k, camGrid.rot)] = c; });
-      camResults[INPUT_ORDER[camStep]] = out;
-      const next = INPUT_ORDER.findIndex(f => !camResults[f]);
-      if (next < 0) { goCamStep(camStep); showToast('여섯 면을 모두 찍었습니다. [큐브에 적용]을 눌러 주세요.', true); }
-      else goCamStep(next);
+      const out = {};
+      getCamPoints().forEach((p, i) => { out[p.t.id] = camColors[i]; });
+      camResults[camFaces[camStep]] = out;
+      const next = camFaces.findIndex(f => !camResults[f]);
+      const ready = camReady();
+      goCamStep(ready || next < 0 ? camStep : next);
+      if (ready) showToast('필요한 면을 다 찍었습니다. [큐브에 적용]을 눌러 주세요.', true);
     }
-    // 격자 끌기 · 촬영한 사진에서 칸을 톡 누르면 색 바꾸기
+    // 틀·점 끌기 · 촬영한 사진에서 점을 톡 누르면 색 바꾸기
     function bindCamPointer() {
       const cv = $('cam-canvas');
       let start = null;
       const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * 600 / r.width, (e.clientY - r.top) * 800 / r.height]; };
       cv.addEventListener('pointerdown', e => {
         const [x, y] = at(e);
-        start = { x, y, gx: camGrid.x, gy: camGrid.y, moved: false };
+        const near = getCamPoints().map((p, i) => ({ i, d: Math.hypot(p.x - x, p.y - y), p })).sort((a, b) => a.d - b.d)[0];
+        const reach = camMode === 'free' ? 95 : camGrid.s * 0.5;
+        const hit = near && near.d <= reach ? near : null;
+        start = { x, y, hit, ox: camMode === 'free' ? (hit ? hit.p.x : 0) : camGrid.x, oy: camMode === 'free' ? (hit ? hit.p.y : 0) : camGrid.y, moved: false };
         try { cv.setPointerCapture(e.pointerId); } catch (err) {}
       });
       cv.addEventListener('pointermove', e => {
@@ -1829,61 +1914,49 @@
         const [x, y] = at(e);
         if (!start.moved && Math.hypot(x - start.x, y - start.y) < 12) return;
         start.moved = true;
-        camGrid.x = Math.max(0, Math.min(600, start.gx + x - start.x));
-        camGrid.y = Math.max(0, Math.min(800, start.gy + y - start.y));
+        const nx = Math.max(0, Math.min(600, start.ox + x - start.x)), ny = Math.max(0, Math.min(800, start.oy + y - start.y));
+        if (camMode === 'cube') { camGrid.x = nx; camGrid.y = ny; }
+        else if (start.hit) { camPins[start.hit.i] = [nx, ny]; delete camManual[start.hit.i]; }
         drawCamera();
       });
       cv.addEventListener('pointercancel', () => { start = null; });
       cv.addEventListener('pointerup', () => {
         const s = start;
         start = null;
-        if (!s || s.moved || !camStill) return;
-        for (let k = 0; k < 9; k++) {
-          const [x, y] = camPoint(k);
-          if (Math.abs(s.x - x) > camGrid.s / 2 || Math.abs(s.y - y) > camGrid.s / 2) continue;
-          const seq = INPUT_ORDER.concat('');
-          camManual[k] = seq[(seq.indexOf(camColors[k]) + 1) % seq.length];
-          drawCamera();
-          return;
-        }
+        if (!s || s.moved || !camStill || !s.hit) return;
+        const seq = INPUT_ORDER.concat(''), k = s.hit.i;
+        camManual[k] = seq[(seq.indexOf(camColors[k]) + 1) % seq.length];
+        drawCamera();
       });
     }
     function applyCameraResult() {
       pushColorUndo();
-      colorInputData = createBlankColorInput();
-      hiddenCoreInputData = createBlankHiddenCoreInput();
-      autoPredictedMap = {};
-      moveHistory = [];
-      camUnverified = new Set();
-      fillAnchorCorner();
-      for (const f of Object.keys(camResults)) {
-        getFreeCells(f).forEach((t, i) => {
-          if (!t.hidden && isAnchorTile(t.f, t.i)) return;
-          (t.hidden ? hiddenCoreInputData : colorInputData)[t.f][t.i] = camResults[f][i];
-          if (camResults[f][i] && t.pos.some(v => v === 0)) camUnverified.add(t.id);
-        });
+      for (const key of Object.keys(autoPredictedMap)) {   // 이전 추론은 버리고 새로 계산
+        const p = key.split(':');
+        if (p[0] === 'H') hiddenCoreInputData[p[1]][Number(p[2])] = ''; else colorInputData[p[0]][Number(p[1])] = '';
       }
-      inputMode = 'free';
-      dropCoveredCameraTiles();
-      if (autoPredictOn) runAutoPredict();
-      if (getCoveredTiles() && isShapeCube(createShapeFromColors(colorInputData))) { inputMode = 'cube'; if (autoPredictOn) runAutoPredict(); }
+      autoPredictedMap = {};
+      if (!camKeep) {
+        colorInputData = createBlankColorInput();
+        hiddenCoreInputData = createBlankHiddenCoreInput();
+      }
+      moveHistory = [];
+      fillAnchorCorner();
+      for (const t of getTileRefs()) {
+        const got = camResults[t.f];
+        if (!got || got[t.id] === undefined || (!t.hidden && isAnchorTile(t.f, t.i))) continue;
+        (t.hidden ? hiddenCoreInputData : colorInputData)[t.f][t.i] = got[t.id];
+      }
+      inputMode = camMode;
+      autoPredictOn = true;   // 두 면만 찍은 코너의 나머지 색을 계산해야 한다
+      if ($('chk-auto-predict')) $('chk-auto-predict').checked = true;
+      runAutoPredict();
       closeCamera();
       rebuildCube();
       renderAsymmetricNetUI();
       refreshStatusAndControls();
       saveState();
       showToast('📷 카메라로 읽은 색을 적용했습니다. 실물과 비교해 주세요.', true);
-    }
-    // 가려진 칸 자리에서 읽힌 색은 위를 덮은 블록의 색이므로 버린다 (코너 8개를 알아야 판단 가능)
-    function dropCoveredCameraTiles() {
-      if (!camUnverified.size) return false;
-      const covered = getCoveredTiles();
-      if (!covered) return false;
-      for (const t of getTileRefs()) {
-        if (camUnverified.has(t.id) && covered.has(t.id)) (t.hidden ? hiddenCoreInputData : colorInputData)[t.f][t.i] = '';
-      }
-      camUnverified = new Set();
-      return true;
     }
 
     // ---- 변형된 모양 입력: 여섯 면을 모두 3×3 자리로 보여준다 (큰 블록 = 모서리 한 칸)
@@ -2505,6 +2578,7 @@
       isAnimating = false;
       activeAnim = null;
       commitMoveToState(a.item.tok);
+      if (solutionMoves.length && solverStepIdx >= solutionMoves.length && !moveQueue.length) updateSolverPlayerUI();
       refreshStatusAndControls();
       saveState();
       if (a.item.cb) a.item.cb();
@@ -2765,7 +2839,6 @@
     function commitMoveToState(tok) {
       writeFlat(permFlat(readFlat(), tok));
       autoPredictedMap = {};
-      camUnverified = new Set();
       builtShapeSig = shapeSignature(createShapeFromColors(colorInputData));
       if (threeReady) {
         const refs = getTileRefs(), perm = getTilePerm(tok);
@@ -3746,7 +3819,10 @@
       if (solverStepIdx >= total) {
         if (meta) meta.textContent = '🎉 완료!';
         if (big) big.textContent = '완료';
-        if (desc) desc.textContent = '모든 수순 실행을 마쳤습니다.';
+        const blanks = isShapeCube(liveShape) && getTileRefs().some(r => !tileColor(r));
+        if (desc) desc.innerHTML = blanks
+          ? '정육면체가 되었습니다. 이제 뒤·왼쪽·아래 세 면만 찍으면 됩니다.<br/><button class="btn-emerald" style="margin-top:8px;" onclick="switchTab(2);openCamera()">📷 남은 세 면 찍기</button>'
+          : '모든 수순 실행을 마쳤습니다.';
       } else {
         const mv = solutionMoves[solverStepIdx];
         if (meta) {
