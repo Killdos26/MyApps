@@ -239,6 +239,7 @@
       font-size: 12px; font-weight: 800; padding: 5px 9px; border-radius: 8px;
       background: #1e293b; color: #cbd5e1; border: 1px solid var(--bdl); cursor: pointer;
     }
+    .stage-label { width: 100%; font-size: 11px; font-weight: 800; color: #67e8f9; margin-top: 2px; }
     .solver-chip.done { background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; }
     .solver-chip.current { background: var(--accent); border-color: #a5b4fc; color: #fff; }
 
@@ -394,6 +395,7 @@
             <button class="btn-secondary" onclick="undoLastMove()">↩ 되돌리기</button>
             <button class="btn-secondary" onclick="resetCubeToSolved()">↺ 완성 상태</button>
           </div>
+          <button class="btn-emerald" style="width:100%;" onclick="solveCurrentFrom3D()">🚀 지금 이 상태에서 풀기</button>
           <div class="history-box">
             <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;">
               <span>현재 회전 기록 (자동 저장)</span>
@@ -425,6 +427,7 @@
             <div id="palette-row" class="palette-row"></div>
           </div>
 
+          <div id="shape-note" class="diag-box diag-info"></div>
           <div id="net-grid" class="net-grid"></div>
 
           <div class="history-box" style="border-color:rgba(34,211,238,0.32);background:rgba(14,116,144,0.08);">
@@ -464,12 +467,15 @@
         <div id="tab-3" class="tab-panel">
           <div>
             <div class="section-title">실제 입력 색상 기반 3D 단계별 솔버</div>
-            <div class="section-desc">외관 39칸 + 내부 15칸(총 54칸)을 분석해, <b>돌출 블록이 서로 걸리지 않는 회전만</b> 써서 코너 → 센터 → 엣지까지 전체 해법을 계산합니다.</div>
+            <div class="section-desc">외관 39칸 + 내부 15칸(총 54칸)을 분석해, <b>돌출 블록이 서로 걸리지 않는 회전만</b> 써서 풉니다. 모양이 변형돼 있으면 <b>정육면체부터 만든 뒤</b> 색을 맞춥니다. 3D 조작에서 돌린 상태도 그대로 풀 수 있습니다.</div>
           </div>
 
-          <button class="btn-emerald" style="width:100%;" onclick="solveFullPuppetV2FromColors()">🚀 전체 완주 해법 계산 (외부 2×2 + 내부 3×3 자동 풀이)</button>
-          <button class="btn-cyan" style="width:100%;" onclick="solveFromEnteredColors()">⚡ 1단계 외부 코너만 최단 해법 계산 (충돌 없는 수만)</button>
+          <button class="btn-emerald" style="width:100%;" onclick="solveFullPuppetV2FromColors()">🚀 전체 해법 계산 (정육면체 만들기 → 색 맞추기)</button>
+          <button id="btn-cube-shape" class="btn-cyan" style="width:100%;" onclick="solveCubeShapeOnly()">🧊 정육면체 모양만 만들기</button>
+          <button class="btn-secondary" style="width:100%;" onclick="solveFromEnteredColors()">⚡ 1단계 외부 코너만 최단 해법 계산 (충돌 없는 수만)</button>
           <button id="btn-reverse-history" class="btn-secondary" style="width:100%;display:none;" onclick="generateReverseHistorySolution()">⏪ 3D 조작 기록 역순으로 복구</button>
+
+          <button id="btn-solve-start" class="btn-secondary" style="width:100%;display:none;" onclick="restoreSolveStart()">⏮ 풀이 시작 전 상태로 되돌리기</button>
 
           <div id="solver-diag-box" class="diag-box"></div>
 
@@ -692,7 +698,13 @@
       M: { name: '세로 중앙 (x=0)', desc: '좌우 사이 3×3', axis: 'x', layer: 0, dir: -1 },
       S: { name: '앞뒤 중앙 (z=0)', desc: '앞뒤 사이 3×3', axis: 'z', layer: 0, dir: 1 }
     };
-    const ALL_MOVES_META = Object.assign({}, FACE_META, SLICE_META);
+    // 큐브 전체 돌려 잡기 (모든 층이 함께 돈다)
+    const WHOLE_META = {
+      x: { axis: 'x', layer: null, dir: 1, like: 'R' },
+      y: { axis: 'y', layer: null, dir: 1, like: 'U' },
+      z: { axis: 'z', layer: null, dir: 1, like: 'F' }
+    };
+    const ALL_MOVES_META = Object.assign({}, FACE_META, SLICE_META, WHOLE_META);
 
     // 39 Canonical Visible Tile IDs
     const FACE_TILE_IDS = {
@@ -765,6 +777,8 @@
     let solutionBase = 0;        // 해법을 불러온 시점의 회전 기록 길이
     let solutionNotes = [];
     let solverBusy = false;
+    let solutionStages = [];     // [{ at: 시작 수 번호, label }]
+    let solveStart = null;       // 마지막 풀이 직전의 색 (풀이 재생 후 되돌리기용)
     let toastTimer = null;
     let saveFlashTimer = null;
 
@@ -831,6 +845,8 @@
         colorInputData,
         hiddenCoreInputData,
         autoPredictedMap,
+        stateBaked: true,
+        solveStart,
         moveHistory,
         camTheta,
         camPhi,
@@ -893,6 +909,9 @@
             autoPredictedMap = obj.autoPredictedMap;
           }
           if (Array.isArray(obj.moveHistory)) moveHistory = obj.moveHistory.slice();
+          if (obj.solveStart && obj.solveStart.colors && obj.solveStart.hidden) solveStart = obj.solveStart;
+          // 이전 버전은 '입력 색 + 회전 기록'을 따로 저장했다 → 기록을 색에 반영
+          if (!obj.stateBaked) bakeHistoryIntoColors();
           if (typeof obj.camTheta === 'number') camTheta = obj.camTheta;
           if (typeof obj.camPhi === 'number') camPhi = obj.camPhi;
           if (typeof obj.camRadius === 'number') camRadius = obj.camRadius;
@@ -922,6 +941,7 @@
       document.querySelectorAll('.tab-panel').forEach((p, i) => {
         p.classList.toggle('active', i + 1 === idx);
       });
+      if (idx === 2) refreshColorTab();
       if (idx === 3) updatePhase2Diag();
       saveState();
     }
@@ -1025,6 +1045,7 @@
       colorInputData = prev.colorInputData;
       hiddenCoreInputData = prev.hiddenCoreInputData;
       autoPredictedMap = prev.autoPredictedMap;
+      moveHistory = [];
       if (autoPredictOn) runAutoPredict();
       renderAsymmetricNetUI();
       syncColorsTo3D();
@@ -1085,6 +1106,7 @@
       const key = `${face}:${idx}`;
       delete autoPredictedMap[key];
       colorInputData[face][idx] = selectedColor;
+      moveHistory = [];
       if (autoPredictOn) runAutoPredict();
       renderAsymmetricNetUI();
       syncColorsTo3D();
@@ -1097,6 +1119,7 @@
       const key = `H:${face}:${idx}`;
       delete autoPredictedMap[key];
       hiddenCoreInputData[face][idx] = selectedColor;
+      moveHistory = [];
       if (autoPredictOn) runAutoPredict();
       renderAsymmetricNetUI();
       syncColorsTo3D();
@@ -1286,7 +1309,7 @@
         if (e < bestE - 1e-9) { bestE = e; next = c; }
       }
       if (!next) { hiddenHint = { total: 1, text: '✅ 내부 숨은 칸이 모두 확정되었습니다.' }; return; }
-      const v = howToReveal(next.f, next.name);
+      const v = isShapeCube(createShapeFromColors(colorInputData)) && isSmallCornerHome(readFlat()) ? howToReveal(next.f, next.name) : null;
       const where = v ? ` 실물에서 <b>${v.tok}</b>로 가운데 층을 돌리면 <b>${v.see}면의 ${v.toward}쪽 가운데 칸</b>에 그 색이 보입니다. 확인 후 되돌려 주세요.` : '';
       const dir = ['위', '오른쪽', '아래', '왼쪽'][next.i];
       hiddenHint = {
@@ -1432,6 +1455,15 @@
           card.innerHTML = `<div class="net-face-title">${FACE_META[f].title}</div>${buildFaceSvgHTML(f)}`;
           grid.appendChild(card);
         }
+      }
+      const note = $('shape-note');
+      if (note) {
+        const flat = readFlat();
+        const std = liveShape && isShapeCube(liveShape) && isSmallCornerHome(flat);
+        note.style.display = std ? 'none' : 'block';
+        note.innerHTML = liveShape && isShapeCube(liveShape)
+          ? '3D에서 돌린 상태가 반영되어 있습니다. 지금은 1×1 코너가 뒤·아래·왼쪽이 아닌 곳에 있어, 아래 전개도의 칸 크기는 실물과 다릅니다.'
+          : '3D에서 돌린 상태가 반영되어 있습니다. 지금은 <b>정육면체가 아니라</b> 칸 크기는 실물과 다르고, 각 칸은 <b>그 자리에 있는 조각의 그 방향 색</b>을 뜻합니다.';
       }
       const hintEl = $('hidden-hint');
       if (hintEl) {
@@ -1593,7 +1625,11 @@
 
     function buildThreeScenePieces() {
       if (!cubeGroup) return;
-      while (cubeGroup.children.length > 0) cubeGroup.remove(cubeGroup.children[0]);
+      while (cubeGroup.children.length > 0) {
+        const old = cubeGroup.children[0];
+        old.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+        cubeGroup.remove(old);
+      }
       pieceGroups = {};
       stickerMeshMap = {};
       hiddenCoreStickerMeshes = {};
@@ -1633,7 +1669,7 @@
 
         // Dark plastic body voxels
         const bodyMat = new THREE.MeshStandardMaterial({
-          color: 0x0f172a,
+          color: 0x35425c,
           roughness: 0.45,
           metalness: 0.08,
           transparent: isCorner,
@@ -1720,22 +1756,14 @@
 
     const shapeSignature = shape => shape.map(c => c.out.map(Number).join('')).join('|');
 
-    // 논리 모양(liveShape)과 3D를 입력 색 기준으로 다시 만들고, 회전 기록이 있으면 재생한다.
+    // 색상 데이터가 곧 현재 상태이므로, 그대로 다시 만들면 된다
     function rebuildCube() {
       moveQueue = [];
+      activeAnim = null;
+      isAnimating = false;
       liveShape = createShapeFromColors(colorInputData);
       builtShapeSig = shapeSignature(liveShape);
       if (threeReady) buildThreeScenePieces();
-      for (let i = 0; i < moveHistory.length; i++) {
-        const chk = tryShapeMove(liveShape, moveHistory[i]);
-        if (!chk.ok) {
-          pushLog('WRN', `회전 기록 ${i + 1}번째 ${moveHistory[i]}: 블록 충돌로 불가능한 수라 여기서 기록을 잘랐습니다.`);
-          moveHistory = moveHistory.slice(0, i);
-          break;
-        }
-        liveShape = chk.shape;
-        applyMoveInstant(moveHistory[i]);
-      }
     }
 
     function syncColorsTo3D() {
@@ -1896,6 +1924,7 @@
 
       if (!threeReady) {
         if (item.record) moveHistory.push(item.tok);
+        commitMoveToState(item.tok);
         refreshStatusAndControls();
         saveState();
         if (item.cb) item.cb();
@@ -1905,7 +1934,7 @@
 
       const { axis, layer } = parsed.meta;
       const axisIdx = axis === 'x' ? 0 : (axis === 'y' ? 1 : 2);
-      const moving = pieces26.filter(g => Math.round(g.userData.pos[axisIdx]) === layer);
+      const moving = pieces26.filter(g => layer === null || Math.round(g.userData.pos[axisIdx]) === layer);
 
       const pivot = new THREE.Group();
       cubeGroup.add(pivot);
@@ -1969,31 +1998,11 @@
       if (a.item.record) moveHistory.push(a.item.tok);
       isAnimating = false;
       activeAnim = null;
+      commitMoveToState(a.item.tok);
       refreshStatusAndControls();
       saveState();
       if (a.item.cb) a.item.cb();
       processMoveQueue();
-    }
-
-    function applyMoveInstant(tok) {
-      const parsed = parseMoveToken(tok);
-      if (!parsed || !threeReady) return;
-      const { axis, layer } = parsed.meta;
-      const axisIdx = axis === 'x' ? 0 : (axis === 'y' ? 1 : 2);
-      const moving = pieces26.filter(g => Math.round(g.userData.pos[axisIdx]) === layer);
-      const pivot = new THREE.Group();
-      cubeGroup.add(pivot);
-      for (const g of moving) pivot.attach(g);
-      pivot.rotation[axis] = parsed.angle;
-      pivot.updateMatrixWorld(true);
-      const rotAxisVec = new THREE.Vector3(axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, axis === 'z' ? 1 : 0);
-      for (const g of moving) {
-        cubeGroup.attach(g);
-        const p = new THREE.Vector3(...g.userData.pos).applyAxisAngle(rotAxisVec, parsed.angle);
-        g.userData.pos = [Math.round(p.x), Math.round(p.y), Math.round(p.z)];
-        g.position.set(Math.round(g.position.x), Math.round(g.position.y), Math.round(g.position.z));
-      }
-      cubeGroup.remove(pivot);
     }
 
     function scramblePhysical(count) {
@@ -2013,6 +2022,8 @@
     }
 
     function undoLastMove() {
+      // 해법을 재생하던 중이면 해법의 직전 수를 되돌린다
+      if (solutionMoves.length && solverStepIdx > 0 && moveHistory.length === solutionBase) { stopSolverPlay(); solverStepPrev(); return; }
       if (moveHistory.length === 0) {
         showToast('되돌릴 회전 기록이 없습니다.', false);
         return;
@@ -2022,11 +2033,16 @@
     }
 
     function resetCubeToSolved() {
+      pushColorUndo();
+      colorInputData = createSolvedColorInput();
+      hiddenCoreInputData = createSolvedHiddenCoreInput();
+      autoPredictedMap = {};
       moveHistory = [];
       rebuildCube();
+      refreshColorTab();
       refreshStatusAndControls();
       saveState();
-      showToast('↺ 3D 큐브를 초기 정육면체 위치로 되돌렸습니다.', true);
+      showToast('↺ 완성 상태로 바꿨습니다. (색상 입력 탭의 실행 취소로 복구 가능)', true);
     }
 
     function refreshStatusAndControls() {
@@ -2051,6 +2067,10 @@
           const cube = isShapeCube(liveShape);
           bs.className = 'pill ' + (cube ? 'pill-ok' : 'pill-warn');
           bs.textContent = cube ? '● 정육면체 (Cube Shape)' : '◆ 변형된 모양';
+          const bc = $('btn-cube-shape');
+          if (bc) bc.style.display = cube ? 'none' : 'block';
+          const bst = $('btn-solve-start');
+          if (bst) bst.style.display = solveStart && JSON.stringify([solveStart.colors, solveStart.hidden]) !== JSON.stringify([colorInputData, hiddenCoreInputData]) ? 'block' : 'none';
         }
       }
 
@@ -2074,13 +2094,10 @@
       // Solved badge check based on actual entered colors + moveHistory
       const badgeSolved = $('badge-solved');
       if (badgeSolved) {
-        let allUniform = (moveHistory.length === 0);
-        if (allUniform) {
-          for (const f of FACE_ORDER) {
-            const first = colorInputData[f][0];
-            if (!first || colorInputData[f].some(c => c !== first)) { allUniform = false; break; }
-          }
-        }
+        const allUniform = FACE_ORDER.every(f => {
+          const all = colorInputData[f].concat(hiddenCoreInputData[f] || []);
+          return all[0] && all.every(c => c === all[0]);
+        });
         if (allUniform) {
           badgeSolved.className = 'pill pill-info';
           badgeSolved.textContent = '✨ 완성!';
@@ -2196,6 +2213,79 @@
     }
 
     // =========================================================================
+    // 7-A. 54칸 상태 = 색상 입력 = 3D = 솔버  (하나의 상태를 공유)
+    // =========================================================================
+    let TILE_REFS = null;           // [{ hidden, f, i, id, pos, norm }]
+    const tilePermCache = {};
+    function getTileRefs() {
+      if (TILE_REFS) return TILE_REFS;
+      const refs = [];
+      const add = (f, name, pos) => {
+        const id = `${f}_${name}`;
+        const v = FACE_TILE_IDS[f].indexOf(id);
+        const hidden = v < 0;
+        refs.push({ hidden, f, i: hidden ? HIDDEN_CORE_TILE_IDS[f].indexOf(id) : v, id, pos, norm: FACE_TO_NORM[f] });
+      };
+      CORNER_SLOTS.forEach((s, k) => s.stickers.forEach(([f]) => add(f, s.name, CORNER_COORDS[k])));
+      EDGE_DEFS.forEach(e => { add(e.f1, e.name, e.pos); add(e.f2, e.name, e.pos); });
+      FACE_ORDER.forEach(f => add(f, 'C', FACE_TO_NORM[f]));
+      TILE_REFS = refs;
+      return refs;
+    }
+    // perm[i] = 회전 후 i번 자리에 오는, 회전 전 자리 번호
+    function getTilePerm(tok) {
+      if (tilePermCache[tok]) return tilePermCache[tok];
+      const refs = getTileRefs();
+      const sim = { stickers: refs.map((r, i) => ({ pos: r.pos.slice(), norm: r.norm.slice(), color: i })) };
+      applySimMove(sim, tok);
+      const at = new Map(sim.stickers.map(s => [s.pos.map(x => x + 0).join() + '|' + s.norm.map(x => x + 0).join(), s.color]));
+      return (tilePermCache[tok] = refs.map(r => at.get(r.pos.join() + '|' + r.norm.join())));
+    }
+    const permFlat = (flat, tok) => getTilePerm(tok).map(i => flat[i]);
+    function readFlat() {
+      return getTileRefs().map(r => (r.hidden ? hiddenCoreInputData : colorInputData)[r.f][r.i]);
+    }
+    function writeFlat(flat) {
+      getTileRefs().forEach((r, k) => { (r.hidden ? hiddenCoreInputData : colorInputData)[r.f][r.i] = flat[k]; });
+    }
+    function flatToTiles(flat) {
+      const t = createBlankColorInput();
+      getTileRefs().forEach((r, k) => { if (!r.hidden) t[r.f][r.i] = flat[k]; });
+      return t;
+    }
+
+    // 회전 하나를 색상 데이터에 반영하고, 스티커 메시의 자리 이름도 함께 옮긴다
+    function commitMoveToState(tok) {
+      writeFlat(permFlat(readFlat(), tok));
+      autoPredictedMap = {};
+      builtShapeSig = shapeSignature(createShapeFromColors(colorInputData));
+      if (threeReady) {
+        const refs = getTileRefs(), perm = getTilePerm(tok);
+        const old = refs.map(r => (r.hidden ? hiddenCoreStickerMeshes : stickerMeshMap)[r.id]);
+        refs.forEach((r, k) => { (r.hidden ? hiddenCoreStickerMeshes : stickerMeshMap)[r.id] = old[perm[k]]; });
+      }
+      if (activeTab === 2) refreshColorTab();
+    }
+
+    function refreshColorTab() {
+      if (autoPredictOn) runAutoPredict();
+      renderAsymmetricNetUI();
+      syncColorsTo3D();
+    }
+
+    function bakeHistoryIntoColors() {
+      let shape = createShapeFromColors(colorInputData), n = 0;
+      for (const tok of moveHistory) {
+        const c = tryShapeMove(shape, tok);
+        if (!c.ok) break;
+        shape = c.shape; n++;
+        writeFlat(permFlat(readFlat(), tok));
+      }
+      if (n) autoPredictedMap = {};
+      moveHistory = moveHistory.slice(0, n);
+    }
+
+    // =========================================================================
     // 7-B. COLLISION MODEL (돌출 블록 충돌 판정)
     //  - 코너 조각은 3×3 코어의 꼭짓점 칸에서 각 축으로 1칸씩 더 뻗어 있다.
     //    U·F·R 색 방향: 바깥쪽(좌표 1→2)  /  D·L·B 색 방향: 안쪽(좌표 1→0, 가운데 층 바깥 껍질)
@@ -2208,7 +2298,8 @@
     ];
     const MOVE_AXIS = {
       U: [1, 1, 1], D: [1, -1, -1], F: [2, 1, 1], B: [2, -1, -1], R: [0, 1, 1], L: [0, -1, -1],
-      E: [1, 0, -1], M: [0, 0, -1], S: [2, 0, 1]
+      E: [1, 0, -1], M: [0, 0, -1], S: [2, 0, 1],
+      x: [0, null, 1], y: [1, null, 1], z: [2, null, 1]
     }; // [축, 층, 시계방향 부호]
 
     function rotVec90(v, axis, sign) {
@@ -2246,7 +2337,7 @@
       if (layer === 0) return shape;
       const b = (a + 1) % 3, c = (a + 2) % 3;
       return shape.map(k => {
-        if (k.pos[a] !== layer) return k;
+        if (layer !== null && k.pos[a] !== layer) return k;
         const out = k.out.slice();
         out[b] = k.out[c]; out[c] = k.out[b];
         return Object.assign({}, k, { pos: rotVec90(k.pos, a, sign), out });
@@ -2446,6 +2537,24 @@
         }
         front = next;
       }
+      // (1-b) 정육면체 모양(36가지 배치)까지의 거리
+      const shapeDist = new Map();
+      let sf = [];
+      const collect = (st, depth) => {
+        const k = cornerKey(st);
+        if (shapeDist.has(k)) return false;
+        shapeDist.set(k, depth);
+        return true;
+      };
+      for (const st of cubeShapedCorners()) if (dist.has(cornerKey(st)) && collect(st, 0)) sf.push(st);
+      for (let sd = 1; sf.length; sd++) {
+        const next = [];
+        for (const st of sf) {
+          for (const [, ns] of legalCornerMoves(st)) if (collect(ns, sd)) next.push(ns);
+          if (Date.now() - lastT > 60) { if (onProgress) onProgress('정육면체로 가는 길 계산 중…'); await breathe(); lastT = Date.now(); }
+        }
+        sf = next;
+      }
       // (2) 센터 24가지 → 완성까지 E·M·S 수순
       const centerSol = new Map([[edgeKey(SOLVED_CENTERS), []]]);
       let cf = [SOLVED_CENTERS];
@@ -2503,8 +2612,59 @@
         }
         if (Date.now() - lastT > 60) { if (onProgress) onProgress(`무충돌 엣지 공식 수집 중… (${macros.size.toLocaleString()}개)`); await breathe(); lastT = Date.now(); }
       }
-      solverTables = { dist, centerSol, macros, macroList: [...macros.values()] };
+      solverTables = { dist, shapeDist, centerSol, macros, macroList: [...macros.values()] };
       return solverTables;
+    }
+
+    // 1×1 코너(DBL)가 제자리일 때 겉모양이 정육면체인 코너 배치 전부
+    function cubeShapedCorners() {
+      const homeOut = CORNER_MASKS.map((m, s) => m[s * 3].join());
+      const res = [];
+      const go = (s, used, st, twist) => {
+        if (s === 8) { if (twist % 3 === 0) res.push(st); return; }
+        for (let v = 0; v < 24; v++) {
+          const p = (v / 3) | 0;
+          if (used & (1 << p) || CORNER_MASKS[s][v].join() !== homeOut[s] || (s === 6) !== (p === 6)) continue;
+          if (s === 6 && v !== 18) continue;
+          go(s + 1, used | (1 << p), st.concat(v), twist + v % 3);
+        }
+      };
+      go(0, 0, [], 0);
+      return res;
+    }
+
+    // 정육면체까지의 최단 경로들 중, 이후 풀이가 짧아지는 순으로 최대 n개
+    function bestCubePaths(T, start, n) {
+      const d0 = T.shapeDist.get(cornerKey(start));
+      if (d0 === undefined) return null;
+      const ends = new Map();
+      let visits = 0;
+      const walk = (st, path) => {
+        if (++visits > 20000) return;
+        const k = cornerKey(st), d = T.shapeDist.get(k);
+        if (d === 0) { if (!ends.has(k)) ends.set(k, { c: st, path, rest: T.dist.get(k) }); return; }
+        for (const [m, ns] of legalCornerMoves(st)) if (T.shapeDist.get(cornerKey(ns)) === d - 1) walk(ns, path.concat(m));
+      };
+      walk(start, []);
+      return [...ends.values()].sort((a, b) => a.rest - b.rest).slice(0, n);
+    }
+
+    // 정육면체 만들기 → 전체 풀이. shapeLen = 앞부분(정육면체 만들기) 수
+    async function solveInStages(start, onProgress) {
+      const T = await prepareSolverTables(onProgress);
+      if (!cornersFit(start.c)) return { status: 'overlap' };
+      const paths = bestCubePaths(T, start.c, 2);
+      if (!paths) return { status: 'unreachable' };
+      let best = null, fail = null;
+      for (const p of paths) {
+        let e = start.e, z = start.z;
+        for (const m of p.path) { e = permEdges(e, EC_MOVES[m].e); z = permCenters(z, EC_MOVES[m].c); }
+        const r = await solveCollisionFree({ c: p.c, e, z }, onProgress);
+        if (r.status !== 'ok') { fail = r; continue; }
+        const moves = p.path.map(m => SOLVE_MOVES[m]).concat(r.moves);
+        if (!best || moves.length < best.moves.length) best = { status: 'ok', moves, shapeLen: p.path.length };
+      }
+      return best || fail;
     }
 
     function compactMoves(path) {
@@ -2624,11 +2784,101 @@
         : `<b>2단계 내부 3×3 진단:</b> 혼합면 내부 엣지·센터 <b>${mismatch}칸</b>이 섞여 있습니다. 1단계 외부 코너를 맞춘 뒤 위 <b>M·E·S 코너보존 공식</b>으로 마무리하세요.`;
     }
 
+    function isSmallCornerHome(flat) {
+      const t = flatToTiles(flat);
+      const r = identifyCorner(CORNER_SLOTS[6].stickers.map(([f, i]) => t[f][i]));
+      return !!r && r.id === 6 && r.ori === 0;
+    }
+
+    // 1×1 코너가 뒤·아래·왼쪽에 오도록 큐브 전체를 돌려 잡는 방법 (최대 2번)
+    function holdSmallCornerHome(flat) {
+      if (isSmallCornerHome(flat)) return { grip: [], flat };
+      const toks = ['x', "x'", 'x2', 'y', "y'", 'y2', 'z', "z'", 'z2'];
+      const first = toks.map(t => ({ grip: [t], flat: permFlat(flat, t) }));
+      const all = first.concat(...first.map(n => toks.filter(t => t[0] !== n.grip[0][0]).map(t => ({ grip: [n.grip[0], t], flat: permFlat(n.flat, t) }))));
+      return all.find(n => isSmallCornerHome(n.flat)) || null;
+    }
+
+    const NO_SMALL_CORNER = '<b>1×1 코너(노랑·파랑·주황)를 찾을 수 없습니다.</b> 코너 색을 다시 확인해 주세요.';
+
+    async function waitForIdle() {
+      while (isAnimating || moveQueue.length) await new Promise(r => setTimeout(r, 40));
+    }
+
+    function rememberSolveStart() {
+      solveStart = JSON.parse(JSON.stringify({ colors: colorInputData, hidden: hiddenCoreInputData }));
+    }
+
+    function restoreSolveStart() {
+      if (!solveStart) return;
+      stopSolverPlay();
+      pushColorUndo();
+      const s = JSON.parse(JSON.stringify(solveStart));
+      colorInputData = s.colors;
+      hiddenCoreInputData = s.hidden;
+      autoPredictedMap = {};
+      moveHistory = [];
+      solutionBase = 0;
+      solverStepIdx = 0;
+      rebuildCube();
+      updateSolverPlayerUI();
+      refreshStatusAndControls();
+      saveState();
+      showToast('⏮ 풀이를 시작하기 전 상태로 되돌렸습니다.', true);
+    }
+
+    function solveCurrentFrom3D() {
+      switchTab(3);
+      solveFullPuppetV2FromColors();
+    }
+
+    const gripNote = grip => grip.length ? '<br/>먼저 1×1 코너가 뒤·아래·왼쪽에 오도록 큐브를 돌려 잡습니다.' : '';
+
+    // 코너만 읽어 '정육면체 모양' 또는 '코너 완성'까지의 최단 수순을 만든다
+    async function solveCornerGoal(kind) {
+      await waitForIdle();
+      if (!readCornersOrExplain(colorInputData)) return;
+      const held = holdSmallCornerHome(readFlat());
+      if (!held) { setSolverDiag('err', NO_SMALL_CORNER); return; }
+      const st = readCornersOrExplain(flatToTiles(held.flat));
+      runSolverJob(async progress => {
+        const T = await prepareSolverTables(progress);
+        let sol;
+        if (kind === 'cube') {
+          const p = bestCubePaths(T, st, 1);
+          if (!p) return () => setSolverDiag('err', SOLVER_FAIL.unreachable);
+          sol = p[0].path.map(m => SOLVE_MOVES[m]);
+        } else {
+          let cur = st, d = T.dist.get(cornerKey(cur));
+          if (d === undefined) return () => setSolverDiag('err', SOLVER_FAIL.unreachable);
+          sol = [];
+          while (d > 0) {
+            const [m, ns] = legalCornerMoves(cur).find(([, n]) => T.dist.get(cornerKey(n)) === d - 1);
+            sol.push(SOLVE_MOVES[m]); cur = ns; d--;
+          }
+        }
+        return () => {
+          applyColorInputTo3D();
+          rememberSolveStart();
+          const title = kind === 'cube' ? '정육면체 만들기' : '외부 코너';
+          const grip = sol.length ? held.grip : [];
+          setSolverDiag('ok', sol.length
+            ? `<b>${kind === 'cube' ? '🧊 정육면체 만들기' : '⚡ 외부 코너 최단 해법'} (${sol.length}수)</b> 블록이 걸리지 않는 회전만 쓴 최단 수순입니다.${gripNote(grip)}`
+            : `<b>✨ ${kind === 'cube' ? '이미 정육면체 모양입니다!' : '외부 코너 8개가 이미 완성되어 있습니다!'}</b>`);
+          loadSolutionIntoPlayer(grip.concat(sol), title, [{ at: 0, label: '큐브 돌려 잡기' }, { at: grip.length, label: title }]);
+          updatePhase2Diag();
+          refreshStatusAndControls();
+        };
+      });
+    }
+    const solveCubeShapeOnly = () => solveCornerGoal('cube');
+    const solveFromEnteredColors = () => solveCornerGoal('corners');
+
     // 입력 색 → 코너 8개 {id, ori}. 문제가 있으면 안내를 띄우고 null
-    function readCornersOrExplain() {
+    function readCornersOrExplain(tiles) {
       const parsed = [], missing = [];
       for (const slot of CORNER_SLOTS) {
-        const cols = slot.stickers.map(([f, idx]) => colorInputData[f][idx]);
+        const cols = slot.stickers.map(([f, idx]) => tiles[f][idx]);
         if (cols.some(c => !c)) { missing.push(slot.name); continue; }
         const r = identifyCorner(cols);
         if (!r) {
@@ -2648,10 +2898,6 @@
       const twist = parsed.reduce((a, c) => a + c.ori, 0) % 3;
       if (twist !== 0) {
         setSolverDiag('err', `<b>코너 트위스트 합 오류 (mod 3 = ${twist}):</b> 코너 1개의 색 배치가 잘못 입력되었는지 확인해 주세요.`);
-        return null;
-      }
-      if (parsed[6].id !== 6 || parsed[6].ori !== 0) {
-        setSolverDiag('err', '<b>기준 코너(DBL · 노랑/파랑/주황 1×1 코너)</b>가 제자리에 오도록 큐브를 돌려 잡고 색을 입력해 주세요.');
         return null;
       }
       const st = parsed.map(c => c.id * 3 + c.ori);
@@ -2698,29 +2944,6 @@
         shape = c.shape;
       }
       return -1;
-    }
-
-    function solveFromEnteredColors() {
-      const st = readCornersOrExplain();
-      if (!st) return;
-      runSolverJob(async progress => {
-        const T = await prepareSolverTables(progress);
-        let cur = st, d = T.dist.get(cornerKey(cur));
-        if (d === undefined) return () => setSolverDiag('err', SOLVER_FAIL.unreachable);
-        const sol = [];
-        while (d > 0) {
-          const [m, ns] = legalCornerMoves(cur).find(([, n]) => T.dist.get(cornerKey(n)) === d - 1);
-          sol.push(SOLVE_MOVES[m]); cur = ns; d--;
-        }
-        return () => {
-          applyColorInputTo3D();
-          setSolverDiag('ok', sol.length
-            ? `<b>⚡ 1단계 외부 코너 최단 해법 (${sol.length}수)</b> 블록이 걸리지 않는 회전만 쓴 최단 수순입니다.`
-            : '<b>✨ 외부 코너 8개가 이미 완성되어 있습니다!</b>');
-          loadSolutionIntoPlayer(sol, sol.length ? '1단계 외부 코너' : '1단계 코너 이미 완성');
-          updatePhase2Diag();
-        };
-      });
     }
 
     // =========================================================================
@@ -2796,7 +3019,7 @@
       const turns = parsed.double ? 2 : 1;
       const sign = parsed.angle >= 0 ? 1 : -1;
       for (const s of sim.stickers) {
-        if (s.pos[axisIdx] !== layer) continue;
+        if (layer !== null && s.pos[axisIdx] !== layer) continue;
         for (let t = 0; t < turns; t++) {
           s.pos = rotateVec90Step(s.pos, axis, sign);
           s.norm = rotateVec90Step(s.norm, axis, sign);
@@ -2851,7 +3074,8 @@
       return -1;
     }
 
-    function solveFullPuppetV2FromColors() {
+    async function solveFullPuppetV2FromColors() {
+      await waitForIdle();
       // 1. Validate all 54 stickers filled
       const missingVisible = [];
       for (const f of FACE_ORDER) {
@@ -2867,14 +3091,18 @@
       }
 
       // 2. 코너·엣지·센터 유효성
-      const corners = readCornersOrExplain();
-      if (!corners) return;
+      if (!readCornersOrExplain(colorInputData)) return;
+      const held = holdSmallCornerHome(readFlat());
+      if (!held) { setSolverDiag('err', NO_SMALL_CORNER); return; }
+      const corners = readCornersOrExplain(flatToTiles(held.flat));
+      const colorAt = {};
+      getTileRefs().forEach((r, k) => { colorAt[r.id] = held.flat[k]; });
       const edges = new Uint8Array(12);
       const edgeSeen = new Set();
       for (let i = 0; i < 12; i++) {
-        const e = EDGE_DEFS[i], c1 = e.get1(), h = findEdgeHomeName(c1, e.get2());
+        const e = EDGE_DEFS[i], c1 = colorAt[`${e.f1}_${e.name}`], c2 = colorAt[`${e.f2}_${e.name}`], h = findEdgeHomeName(c1, c2);
         if (!h) {
-          setSolverDiag('err', `<b>엣지 오입력 (${e.name}):</b> [${c1}, ${e.get2()}]은 존재하지 않는 엣지 조합입니다.`);
+          setSolverDiag('err', `<b>엣지 오입력 (${e.name}):</b> [${c1}, ${c2}]은 존재하지 않는 엣지 조합입니다.`);
           return;
         }
         const id = EDGE_DEFS.findIndex(d => d.name === h);
@@ -2885,7 +3113,7 @@
         setSolverDiag('err', `<b>중복된 내부 엣지가 있습니다:</b> 서로 다른 12개 엣지가 필요합니다 (현재 ${edgeSeen.size}종).`);
         return;
       }
-      const centerCols = [hiddenCoreInputData.U[4], hiddenCoreInputData.F[4], hiddenCoreInputData.R[4], colorInputData.D[8], colorInputData.L[8], colorInputData.B[8]];
+      const centerCols = FACE_ORDER.map(f => colorAt[`${f}_C`]);
       const centers = Uint8Array.from(centerCols, c => FACE_ORDER.indexOf(c));
       if (new Set(centers).size !== 6) { setSolverDiag('err', `<b>센터 오입력:</b> ${SOLVER_FAIL.centers}`); return; }
       const oddPerm = arr => { let n = 0; for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) if (arr[i] > arr[j]) n ^= 1; return n; };
@@ -2902,22 +3130,31 @@
       }
 
       runSolverJob(async progress => {
-        const r = await solveCollisionFree({ c: corners, e: edges, z: centers }, progress);
+        const r = await solveInStages({ c: corners, e: edges, z: centers }, progress);
         if (r.status !== 'ok') return () => setSolverDiag('err', `<b>풀이 실패:</b> ${SOLVER_FAIL[r.status]}`);
         // 별도 시뮬레이터로 색(54칸)과 충돌을 각각 재검증
         const sim = createSimCubeFromInputs();
-        applySimSeq(sim, r.moves);
-        const blockedAt = firstBlockedMove(r.moves, createShapeFromColors(colorInputData));
+        const grip = r.moves.length ? held.grip : [];
+        const moves = grip.concat(r.moves);
+        applySimSeq(sim, held.grip.concat(r.moves));
+        const blockedAt = firstBlockedMove(moves, createShapeFromColors(colorInputData));
         if (!isSimSolved(sim) || blockedAt >= 0) {
           return () => setSolverDiag('err', '<b>엣지 방향 오류:</b> 엣지 1개만 뒤집힌 상태일 수 있습니다. 내부 3×3 엣지 색상을 확인해 주세요.');
         }
         return () => {
           applyColorInputTo3D();
+          rememberSolveStart();
+          const rest = r.moves.length - r.shapeLen;
           setSolverDiag('ok', r.moves.length === 0
             ? '<b>✨ 외부 2×2와 내부 3×3 모두 이미 완성되어 있습니다!</b>'
-            : `<b>🎉 전체 해법 계산 완료! (총 ${r.moves.length}수)</b><br/>모든 수가 블록 충돌 검사를 통과했고, 끝까지 돌리면 54칸이 모두 맞습니다.`);
-          loadSolutionIntoPlayer(r.moves, r.moves.length ? '전체 해법' : '이미 완성됨');
+            : `<b>🎉 전체 해법 계산 완료! (총 ${r.moves.length}수)</b><br/>${r.shapeLen ? `① 정육면체 만들기 ${r.shapeLen}수 → ② 색 맞추기 ${rest}수<br/>` : ''}모든 수가 블록 충돌 검사를 통과했고, 끝까지 돌리면 54칸이 모두 맞습니다.${gripNote(grip)}`);
+          loadSolutionIntoPlayer(moves, moves.length ? '전체 해법' : '이미 완성됨', [
+            { at: 0, label: '큐브 돌려 잡기' },
+            { at: grip.length, label: '① 정육면체 만들기' },
+            { at: grip.length + r.shapeLen, label: r.shapeLen ? '② 색 맞추기' : '색 맞추기' }
+          ]);
           updatePhase2Diag();
+          refreshStatusAndControls();
         };
       });
     }
@@ -2943,10 +3180,12 @@
       loadSolutionIntoPlayer(moves, label);
     }
 
-    function loadSolutionIntoPlayer(moves, title) {
+    function loadSolutionIntoPlayer(moves, title, stages) {
       stopSolverPlay();
       solutionMoves = moves.slice();
       solverStepIdx = 0;
+      // 수가 하나도 없는 단계는 뺀다
+      solutionStages = (stages || []).filter((s, i, a) => s.at < (i + 1 < a.length ? a[i + 1].at : moves.length));
       solutionBase = moveHistory.length;
       // 한쪽으로만 돌아가는 180° 회전은 방향을 적어 준다
       let shape = liveShape;
@@ -2969,6 +3208,7 @@
     function describeMove(tok) {
       const base = tok[0];
       const dir = tok.endsWith('2') ? '180° 회전' : (tok.endsWith("'") ? '반시계 90°' : '시계 90°');
+      if (WHOLE_META[base]) return `큐브 전체를 ${WHOLE_META[base].like}면 기준 ${dir} 돌려 잡기`.replace(' 회전 돌려', ' 돌려');
       if (FACE_META[base]) return `${base} (${FACE_META[base].name} 면) ${dir}`;
       if (SLICE_META[base]) return `${base} (${SLICE_META[base].name}) ${dir}`;
       return tok;
@@ -3000,7 +3240,10 @@
         if (desc) desc.textContent = '모든 수순 실행을 마쳤습니다.';
       } else {
         const mv = solutionMoves[solverStepIdx];
-        if (meta) meta.textContent = `단계 ${solverStepIdx + 1} / ${total}`;
+        if (meta) {
+          const stage = solutionStages.filter(s => s.at <= solverStepIdx).pop();
+          meta.textContent = `${stage ? stage.label + ' · ' : ''}단계 ${solverStepIdx + 1} / ${total}`;
+        }
         if (big) big.textContent = mv;
         if (desc) desc.textContent = describeMove(mv) + (solutionNotes[solverStepIdx] ? ` · ${solutionNotes[solverStepIdx]} 돌아감` : '');
       }
@@ -3008,6 +3251,13 @@
       if (chips) {
         chips.innerHTML = '';
         solutionMoves.forEach((m, i) => {
+          const stage = solutionStages.find(s => s.at === i);
+          if (stage) {
+            const lb = document.createElement('div');
+            lb.className = 'stage-label';
+            lb.textContent = stage.label;
+            chips.appendChild(lb);
+          }
           const sp = document.createElement('button');
           sp.className = 'solver-chip' + (i < solverStepIdx ? ' done' : (i === solverStepIdx ? ' current' : ''));
           sp.textContent = m;
@@ -3191,7 +3441,7 @@
         scene.add(cutPlaneMesh);
 
         threeReady = true;
-        rebuildCube(); // 저장된 회전 기록까지 재생
+        rebuildCube();
         refreshStatusAndControls();
         updateCameraPosition();
 
