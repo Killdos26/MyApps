@@ -956,7 +956,7 @@
       });
       if (idx === 2) {
         if (liveShape && !isShapeCube(liveShape)) inputMode = 'free';
-        else if (liveShape && isSmallCornerHome(readFlat()) && !getTileRefs().every(r => !tileColor(r))) inputMode = 'cube';
+        else if (liveShape && isSmallCornerHome(readFlat()) && !getTileRefs().every(r => !tileColor(r) || (!r.hidden && isAnchorTile(r.f, r.i)))) inputMode = 'cube';
         refreshColorTab();
       }
       if (idx === 3) updatePhase2Diag();
@@ -1076,12 +1076,13 @@
       colorInputData = createBlankColorInput();
       hiddenCoreInputData = createBlankHiddenCoreInput();
       autoPredictedMap = {};
+      fillAnchorCorner();
       deduceHiddenEdges();
       renderAsymmetricNetUI();
       syncColorsTo3D();
       refreshStatusAndControls();
       saveState();
-      showToast('🧹 외관 39칸 + 내부 15칸을 모두 비웠습니다. (실행 취소 가능)', true);
+      showToast('🧹 기준 코너 3칸만 남기고 모두 비웠습니다. (실행 취소 가능)', true);
     }
 
     function fillSolvedColors() {
@@ -1118,7 +1119,29 @@
       saveState();
     }
 
+    // 기준 코너(1×1, DBL): 노랑=아래, 파랑=뒤, 주황=왼쪽으로 잡으므로 색이 항상 정해져 있다
+    const ANCHOR_TILES = [['D', 2], ['B', 3], ['L', 2]];
+    const isAnchorTile = (f, i) => ANCHOR_TILES.some(a => a[0] === f && a[1] === i);
+    // 비어 있을 때만 채운다. 3D에서 돌려 1×1 코너가 다른 자리에 가 있으면 건드리지 않는다
+    function fillAnchorCorner() {
+      const vals = ANCHOR_TILES.map(([f, i]) => colorInputData[f][i]);
+      if (vals.every(Boolean) || vals.some((v, k) => v && v !== ANCHOR_TILES[k][0])) return;
+      const elsewhere = CORNER_SLOTS.some(s => {
+        const r = identifyCorner(s.stickers.map(([f, i]) => colorInputData[f][i]));
+        return r && r.id === 6;
+      });
+      if (elsewhere) return;
+      for (const [f, i] of ANCHOR_TILES) {
+        colorInputData[f][i] = f;
+        delete autoPredictedMap[`${f}:${i}`];
+      }
+    }
+
     function onTileClick(face, idx) {
+      if (isAnchorTile(face, idx) && isSmallCornerHome(readFlat())) {
+        showToast('🔒 기준이 되는 1×1 코너라 색이 고정되어 있습니다.', true);
+        return;
+      }
       pushColorUndo();
       const key = `${face}:${idx}`;
       delete autoPredictedMap[key];
@@ -1145,6 +1168,7 @@
     }
 
     function runAutoPredict() {
+      fillAnchorCorner();
       // Clear previous auto-predicted slots so they are recomputed purely from manual inputs
       for (const key of Object.keys(autoPredictedMap)) {
         const parts = key.split(':');
@@ -1326,7 +1350,7 @@
     function deduceHiddenEdges() {
       hiddenHint = null;
       const free = inputMode === 'free';
-      if (free && readFlat().every(c => !c)) {
+      if (free && getTileRefs().every(r => !tileColor(r) || (!r.hidden && isAnchorTile(r.f, r.i)))) {
         hiddenHint = { text: '보이는 칸부터 칠해 주세요. 확정되는 칸은 자동으로 채워집니다.' };
         return;
       }
@@ -1485,6 +1509,7 @@
           } else {
             shapes += `<path class="svg-tile" d="${item.p}" stroke-linejoin="round" ${makeTileAttrs(arr[i], isAuto)} onclick="onTileClick('${face}',${i})" />`;
           }
+          if (isAnchorTile(face, i) && isSmallCornerHome(readFlat())) shapes += `<text x="${item.cx}" y="${item.cy + 4}" text-anchor="middle" font-size="10" pointer-events="none">🔒</text>`;
           if (isAuto) shapes += `<text x="${item.cx}" y="${item.cy + 4}" text-anchor="middle" font-size="11" font-weight="900" fill="#0f172a" pointer-events="none">✦</text>`;
         });
       }
@@ -1538,15 +1563,15 @@
     const tileColor = t => (t.hidden ? hiddenCoreInputData : colorInputData)[t.f][t.i];
 
     function buildFreeFaceSvgHTML(face) {
-      const covered = getCoveredTiles();
+      const covered = getCoveredTiles(), anchored = isSmallCornerHome(readFlat());
       return `<svg class="net-svg" viewBox="0 0 108 108">${getFreeCells(face).map((t, n) => {
         const x = 5 + (n % 3) * 33, y = 5 + ((n / 3) | 0) * 33, isAuto = !!autoPredictedMap[tileKey(t)], col = tileColor(t);
         const next = autoPredictOn && !col && hiddenHint && hiddenHint.nextKey === tileKey(t);
-        const small = t.id.endsWith('_DBL');
+        const small = t.id.endsWith('_DBL') && anchored;
         return `<rect class="svg-tile" data-tile="${t.id}" x="${x}" y="${y}" width="31" height="31" rx="6" ${next ? 'fill="#1e293b" stroke="#fde047" stroke-width="4"' : makeTileAttrs(col, isAuto)} onclick="${t.hidden ? 'onHiddenTileClick' : 'onTileClick'}('${face}',${t.i})" />`
           + (isAuto ? `<text x="${x + 15.5}" y="${y + 20}" text-anchor="middle" font-size="12" font-weight="900" fill="#0f172a" pointer-events="none">✦</text>` : '')
           + (!col && covered && covered.has(t.id) ? `<text x="${x + 15.5}" y="${y + 19}" text-anchor="middle" font-size="9" font-weight="700" fill="#94a3b8" pointer-events="none">가림</text>` : '')
-          + (small ? `<circle cx="${x + 26}" cy="${y + 5}" r="3.2" fill="#fff" stroke="#0f172a" stroke-width="1" pointer-events="none" />` : '');
+          + (small ? `<text x="${x + 15.5}" y="${y + 20}" text-anchor="middle" font-size="12" pointer-events="none">🔒</text>` : '');
       }).join('')}</svg>`;
     }
 
@@ -1587,7 +1612,7 @@
         const flat = readFlat();
         if (free) {
           note.style.display = 'block';
-          note.innerHTML = '<b>1×1 코너(노랑·파랑·주황)</b>가 <b>노랑은 아래, 파랑은 뒤, 주황은 왼쪽</b>을 보게 잡으세요. (흰 점 표시 칸)<br/>큰 블록은 크기와 상관없이 <b>모서리 한 칸</b>만 칠합니다. 블록에 가려 안 보이는 칸은 비워 두세요.';
+          note.innerHTML = '<b>1×1 코너(노랑·파랑·주황)</b>가 <b>노랑은 아래, 파랑은 뒤, 주황은 왼쪽</b>을 보게 잡으세요. 이 세 칸(🔒)은 미리 채워져 있습니다.<br/>큰 블록은 크기와 상관없이 <b>모서리 한 칸</b>만 칠합니다. 블록에 가려 안 보이는 칸은 비워 두세요.';
         } else {
         const std = liveShape && isShapeCube(liveShape) && isSmallCornerHome(flat);
         note.style.display = std ? 'none' : 'block';
@@ -2400,6 +2425,7 @@
     }
 
     function refreshColorTab() {
+      fillAnchorCorner();
       if (autoPredictOn) runAutoPredict();
       renderAsymmetricNetUI();
       syncColorsTo3D();
