@@ -2529,7 +2529,7 @@
         axisIdx,
         targetAngle: parsed.angle,
         elapsed: 0,
-        duration: item.speed,
+        duration: item.speed * (parsed.double ? 2 : 1),   // 180°는 두 배 시간 → 90°와 같은 속도
         item
       };
     }
@@ -3889,10 +3889,15 @@
       solverPlaying = true;
       const btn = $('btn-solver-play');
       if (btn) btn.textContent = '⏸ 일시정지';
+      // 회전이 끝난 뒤 항상 같은 시간만큼 쉬고 다음 수로 넘어간다
+      let idleSince = 0;
       solverPlayTimer = setInterval(() => {
+        if (isAnimating || moveQueue.length) { idleSince = performance.now(); return; }
+        if (performance.now() - idleSince < 260) return;
         if (solverStepIdx >= solutionMoves.length) { stopSolverPlay(); return; }
-        if (!isAnimating) solverStepNext();
-      }, 520);
+        solverStepNext();
+        idleSince = performance.now();
+      }, 40);
     }
 
     function stopSolverPlay() {
