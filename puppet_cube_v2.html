@@ -1,0 +1,3302 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>퍼핏큐브 V2 3D 실물 물리 시뮬레이터 & 단계별 솔버</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --card: #0f172a;
+      --card2: #162036;
+      --bd: rgba(148, 163, 184, 0.16);
+      --bdl: rgba(148, 163, 184, 0.28);
+      --txt: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #6366f1;
+      --accent2: #8b5cf6;
+      --emerald: #10b981;
+      --rose: #f43f5e;
+      --amber: #f59e0b;
+      --cyan: #22d3ee;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      background: var(--bg);
+      color: var(--txt);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      min-height: 100%;
+      overflow-x: hidden;
+    }
+    body { padding: 12px 12px 84px; }
+    .app-wrap { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+
+    /* Header */
+    .header {
+      background: linear-gradient(135deg, #111c33 0%, #0f172a 100%);
+      border: 1px solid var(--bd);
+      border-radius: 16px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 38px; height: 38px; border-radius: 11px;
+      background: linear-gradient(135deg, #38bdf8, #6366f1);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; flex-shrink: 0;
+      box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
+    }
+    .brand h1 { font-size: 16px; font-weight: 800; letter-spacing: -0.3px; }
+    .brand p { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge-save {
+      font-size: 11px; font-weight: 700; padding: 6px 10px; border-radius: 10px;
+      background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35);
+      color: #6ee7b7; transition: transform 0.2s, background 0.2s;
+    }
+    .badge-save.flash { transform: scale(1.06); background: rgba(16, 185, 129, 0.32); }
+
+    /* Buttons */
+    button {
+      font-family: inherit; cursor: pointer; border: none; outline: none;
+      transition: transform 0.12s ease, opacity 0.15s ease, background 0.15s ease;
+    }
+    button:active { transform: scale(0.97); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff; font-weight: 700; border-radius: 11px; padding: 10px 14px; font-size: 13px;
+    }
+    .btn-emerald {
+      background: linear-gradient(135deg, #059669, #10b981);
+      color: #fff; font-weight: 700; border-radius: 11px; padding: 11px 14px; font-size: 13px;
+    }
+    .btn-cyan {
+      background: linear-gradient(135deg, #0284c7, #06b6d4);
+      color: #fff; font-weight: 700; border-radius: 11px; padding: 10px 14px; font-size: 13px;
+    }
+    .btn-secondary {
+      background: #1e293b; color: #e2e8f0; border: 1px solid var(--bdl);
+      font-weight: 600; border-radius: 10px; padding: 9px 12px; font-size: 12px;
+    }
+    .btn-danger-soft {
+      background: rgba(244, 63, 94, 0.14); color: #fda4af;
+      border: 1px solid rgba(244, 63, 94, 0.35);
+      font-weight: 700; border-radius: 10px; padding: 7px 11px; font-size: 11px;
+    }
+
+    /* Main Grid */
+    .main-grid { display: grid; grid-template-columns: 1fr; gap: 12px; align-items: start; }
+    @media (min-width: 960px) {
+      .main-grid { grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); }
+    }
+    .panel-card {
+      background: var(--card); border: 1px solid var(--bd);
+      border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    }
+
+    /* 3D Viewer */
+    .status-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .pill {
+      font-size: 11px; font-weight: 700; padding: 5px 10px; border-radius: 999px;
+      background: #1e293b; border: 1px solid var(--bdl); color: #cbd5e1;
+    }
+    .pill-ok { background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.4); color: #6ee7b7; }
+    .pill-warn { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.4); color: #fcd34d; }
+    .pill-info { background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.4); color: #7dd3fc; }
+
+    .preset-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .preset-row button { font-size: 11px; padding: 6px 10px; }
+
+    .viewer-box {
+      position: relative; width: 100%; height: 340px;
+      background: radial-gradient(circle at 50% 42%, #131f3a 0%, #070b14 100%);
+      border: 1px solid var(--bd); border-radius: 14px; overflow: hidden;
+      touch-action: none; user-select: none;
+    }
+    @media (min-width: 960px) { .viewer-box { height: 470px; } }
+    #three-container { width: 100%; height: 100%; position: relative; }
+    .viewer-fallback {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 8px;
+      color: var(--muted); font-size: 12px; text-align: center; padding: 16px;
+      pointer-events: none;
+    }
+    .axis-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    .axis-badge {
+      position: absolute; transform: translate(-50%, -50%);
+      width: 24px; height: 24px; border-radius: 999px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 900; border: 2px solid #0f172a;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.55); transition: opacity 0.15s;
+    }
+
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap; font-size: 12px; color: #cbd5e1;
+    }
+    .toggle-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .toggle-label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
+    .toggle-label input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
+    .hint-txt { font-size: 11px; color: var(--muted); }
+
+    /* Tabs */
+    .tab-bar {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+      background: #0b1120; padding: 5px; border-radius: 13px; border: 1px solid var(--bd);
+    }
+    .tab-btn {
+      background: transparent; color: var(--muted); font-size: 12px; font-weight: 700;
+      padding: 9px 6px; border-radius: 9px;
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff; box-shadow: 0 3px 10px rgba(99, 102, 241, 0.35);
+    }
+    .tab-panel { display: none; flex-direction: column; gap: 12px; }
+    .tab-panel.active { display: flex; }
+    .section-title { font-size: 14px; font-weight: 800; color: #f8fafc; }
+    .section-desc { font-size: 12px; color: var(--muted); line-height: 1.45; margin-top: 2px; }
+    .sub-label {
+      font-size: 11px; font-weight: 800; color: #94a3b8; text-transform: uppercase;
+      letter-spacing: 0.4px; display: flex; align-items: center; gap: 6px;
+    }
+
+    /* 3D Controls Tab */
+    .face-ctrl-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    @media (min-width: 520px) { .face-ctrl-grid { grid-template-columns: repeat(3, 1fr); } }
+    .face-ctrl-card {
+      background: var(--card2); border: 1px solid var(--bd); border-radius: 12px;
+      padding: 9px; display: flex; flex-direction: column; gap: 7px;
+    }
+    .face-ctrl-card.slice-card {
+      background: rgba(14, 116, 144, 0.14);
+      border-color: rgba(34, 211, 238, 0.32);
+    }
+    .face-ctrl-head { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 700; }
+    .dot-name { display: flex; align-items: center; gap: 6px; }
+    .color-dot { width: 11px; height: 11px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.35); }
+    .face-ctrl-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .face-ctrl-btns button {
+      background: #0f172a; color: #e2e8f0; border: 1px solid var(--bdl);
+      border-radius: 8px; padding: 7px 4px; font-size: 12px; font-weight: 800;
+    }
+    .face-ctrl-card.slice-card .face-ctrl-btns button {
+      color: #67e8f9; border-color: rgba(34, 211, 238, 0.35);
+    }
+
+    .face-ctrl-btns button.blocked {
+      color: #64748b; border-style: dashed; border-color: rgba(244, 63, 94, 0.4); text-decoration: line-through;
+    }
+
+    .history-box {
+      background: #0b1120; border: 1px solid var(--bd); border-radius: 12px;
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .chips-wrap { display: flex; flex-wrap: wrap; gap: 5px; }
+    .chip {
+      font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 7px;
+      background: #1e293b; border: 1px solid var(--bdl); color: #e2e8f0;
+    }
+    .chip.slice-chip {
+      background: rgba(14, 116, 144, 0.25); border-color: rgba(34, 211, 238, 0.45); color: #67e8f9;
+    }
+
+    /* Color Input Tab */
+    .palette-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+    .pal-btn {
+      height: 38px; border-radius: 10px; font-size: 12px; font-weight: 900;
+      border: 2px solid transparent; display: flex; align-items: center; justify-content: center;
+    }
+    .pal-btn.selected { border-color: #38bdf8; box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35); transform: translateY(-1px); }
+
+    .net-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (min-width: 600px) { .net-grid { grid-template-columns: repeat(3, 1fr); } }
+    .net-face-card {
+      background: #0b1120; border: 1px solid var(--bd); border-radius: 12px;
+      padding: 8px; display: flex; flex-direction: column; gap: 6px; align-items: center;
+    }
+    .net-face-title { font-size: 11px; font-weight: 700; color: #cbd5e1; text-align: center; }
+    .net-svg { width: 100%; max-width: 148px; height: auto; display: block; }
+    .svg-tile { cursor: pointer; transition: opacity 0.12s; }
+    .svg-tile:hover { opacity: 0.88; }
+
+    /* Solver Tab */
+    .solver-display {
+      background: #0b1120; border: 1px solid var(--bd); border-radius: 14px;
+      padding: 14px; text-align: center; display: flex; flex-direction: column; gap: 6px;
+    }
+    .solver-move-big { font-size: 32px; font-weight: 900; color: #f8fafc; letter-spacing: 0.5px; }
+    .progress-track { width: 100%; height: 6px; background: #1e293b; border-radius: 999px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #22d3ee, #6366f1); transition: width 0.2s; }
+    .solver-controls { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 8px; }
+    .solver-chips { display: flex; flex-wrap: wrap; gap: 6px; background: #0b1120; border: 1px solid var(--bd); border-radius: 12px; padding: 10px; min-height: 46px; }
+    .solver-chip {
+      font-size: 12px; font-weight: 800; padding: 5px 9px; border-radius: 8px;
+      background: #1e293b; color: #cbd5e1; border: 1px solid var(--bdl); cursor: pointer;
+    }
+    .solver-chip.done { background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; }
+    .solver-chip.current { background: var(--accent); border-color: #a5b4fc; color: #fff; }
+
+    .diag-box { padding: 10px 12px; border-radius: 12px; font-size: 12px; line-height: 1.5; display: none; }
+    .diag-box.show { display: block; }
+    .diag-err { background: rgba(136, 19, 55, 0.28); border: 1px solid rgba(244, 63, 94, 0.45); color: #fecdd3; }
+    .diag-ok { background: rgba(6, 78, 59, 0.28); border: 1px solid rgba(16, 185, 129, 0.45); color: #a7f3d0; }
+    .diag-info { background: rgba(30, 58, 138, 0.28); border: 1px solid rgba(56, 189, 248, 0.45); color: #bae6fd; }
+
+    .preset-alg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+    /* Demo Tab */
+    .demo-card {
+      background: var(--card2); border: 1px solid var(--bd); border-radius: 12px;
+      padding: 12px; display: flex; flex-direction: column; gap: 8px;
+    }
+
+    /* Modals & Toast */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 900;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 390px; background: var(--card);
+      border: 1px solid var(--bdl); border-radius: 16px; padding: 18px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .json-textarea {
+      width: 100%; min-height: 120px; background: #070b14; color: #e2e8f0;
+      border: 1px solid var(--bdl); border-radius: 10px; padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; resize: vertical;
+    }
+    .toast {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%) translateY(-20px);
+      background: #1e293b; color: #f8fafc; border: 1px solid var(--bdl);
+      padding: 10px 16px; border-radius: 12px; font-size: 12px; font-weight: 700;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.5); opacity: 0; pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s; z-index: 950; max-width: 92vw; text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Mobile Debug Console (Collapsed by default) */
+    .dbg-fab {
+      position: fixed; right: 12px; bottom: 12px; z-index: 960;
+      background: #0f172a; color: #e2e8f0; border: 1px solid var(--bdl);
+      border-radius: 999px; padding: 7px 12px; font-size: 11px; font-weight: 700;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.5);
+    }
+    .dbg-panel {
+      position: fixed; left: 10px; right: 10px; bottom: 10px; z-index: 970;
+      background: #070b14; border: 1px solid var(--bdl); border-radius: 14px;
+      display: none; flex-direction: column; max-height: 48vh;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.75);
+    }
+    .dbg-panel.open { display: flex; }
+    .dbg-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 10px; border-bottom: 1px solid var(--bd); font-size: 11px; font-weight: 700;
+      gap: 6px; flex-wrap: wrap;
+    }
+    .dbg-filters { display: flex; gap: 4px; }
+    .dbg-fbtn {
+      background: #1e293b; color: #94a3b8; border: 1px solid var(--bd);
+      border-radius: 6px; padding: 2px 7px; font-size: 10px; font-weight: 700;
+    }
+    .dbg-fbtn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .dbg-body {
+      padding: 8px 10px; overflow-y: auto; font-family: ui-monospace, monospace;
+      font-size: 10.5px; line-height: 1.45; display: flex; flex-direction: column; gap: 4px;
+    }
+    .dbg-line { word-break: break-all; }
+    .dbg-ERR { color: #fda4af; }
+    .dbg-WRN { color: #fcd34d; }
+    .dbg-SYS { color: #7dd3fc; }
+  </style>
+</head>
+<body>
+  <div class="app-wrap">
+    <!-- Header -->
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon">🧊</div>
+        <div>
+          <h1>퍼핏큐브 V2 3D 실물 물리 시뮬레이터</h1>
+          <p>내부 3×3 코어(E·M·S 회전) · 단일 사출 2×2·L자 블록 · 54칸(외관39+내부15) 동기화 · BFS 솔버</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="autosave-badge" class="badge-save">💾 자동 저장됨</span>
+        <button class="btn-danger-soft" onclick="openConfirmModal('fullReset')">전체 초기화</button>
+      </div>
+    </header>
+
+    <!-- Main 2-Column Layout -->
+    <main class="main-grid">
+      <!-- Left: 3D Viewer -->
+      <section class="panel-card">
+        <div class="status-row">
+          <span id="badge-shape" class="pill pill-ok">● 정육면체 (Cube Shape)</span>
+          <span id="badge-solved" class="pill pill-info">✨ 완성!</span>
+          <span id="badge-free" class="pill">외부 6면 + 내부 E·M·S 회전 가능</span>
+        </div>
+        <div class="preset-row">
+          <button class="btn-secondary" onclick="setCameraPreset('2x2')">2×2 면 보기 (흰·초·빨)</button>
+          <button class="btn-secondary" onclick="setCameraPreset('mixed')">혼합 면 보기 (노·주·파)</button>
+          <button class="btn-secondary" onclick="setCameraPreset('reset')">시점 초기화</button>
+        </div>
+
+        <div class="viewer-box">
+          <div id="three-container"></div>
+          <div id="viewer-fallback" class="viewer-fallback">
+            <div>3D 물리 엔진(Three.js)을 불러오는 중입니다...</div>
+          </div>
+          <div id="axis-layer" class="axis-layer"></div>
+        </div>
+
+        <div class="toggle-row">
+          <div class="toggle-group">
+            <label class="toggle-label"><input type="checkbox" id="chk-xray" onchange="toggleXRay()" /> 내부 3×3 투시 (X-Ray)</label>
+            <label class="toggle-label"><input type="checkbox" id="chk-cut" onchange="toggleCutPlane()" /> 절단면 표시</label>
+            <label class="toggle-label"><input type="checkbox" id="chk-axis" checked onchange="toggleAxisLabels()" /> 축 라벨</label>
+          </div>
+          <span class="hint-txt">1손가락/드래그: 360° 회전 · 핀치/휠: 확대</span>
+        </div>
+      </section>
+
+      <!-- Right: Controls & Tools -->
+      <section class="panel-card">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-tab="1" onclick="switchTab(1)">3D 조작</button>
+          <button class="tab-btn" data-tab="2" onclick="switchTab(2)">색상 입력</button>
+          <button class="tab-btn" data-tab="3" onclick="switchTab(3)">3D 솔버</button>
+          <button class="tab-btn" data-tab="4" onclick="switchTab(4)">V2 체험</button>
+        </div>
+
+        <!-- TAB 1: 3D 조작 -->
+        <div id="tab-1" class="tab-panel active">
+          <div>
+            <div class="section-title">실물 9축 회전 (외부 6면 + 내부 3×3 가운데 층)</div>
+            <div class="section-desc">외부 6면(U·D·F·B·R·L)과 내부 3×3 가운데 층(E·M·S)을 회전시킬 수 있습니다. 돌출 블록에 걸려 실물에서 돌릴 수 없는 방향은 점선으로 표시되고 돌아가지 않습니다.</div>
+          </div>
+
+          <div class="sub-label">외부 6면 회전 (U / D / F / B / R / L)</div>
+          <div id="outer-ctrl-grid" class="face-ctrl-grid"></div>
+
+          <div class="sub-label" style="color:#67e8f9;margin-top:2px;">내부 3×3 가운데 층 회전 (E / M / S 슬라이스)</div>
+          <div id="slice-ctrl-grid" class="face-ctrl-grid"></div>
+
+          <button class="btn-primary" style="width:100%;" onclick="scramblePhysical(10)">🔀 물리 섞기 (10회 · E/M/S 포함)</button>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button class="btn-secondary" onclick="undoLastMove()">↩ 되돌리기</button>
+            <button class="btn-secondary" onclick="resetCubeToSolved()">↺ 완성 상태</button>
+          </div>
+          <div class="history-box">
+            <div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;">
+              <span>현재 회전 기록 (자동 저장)</span>
+              <span id="history-count" style="color:var(--cyan);">0수</span>
+            </div>
+            <div id="history-chips" class="chips-wrap">
+              <span style="font-size:11px;color:#64748b;">아직 회전 기록이 없습니다.</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: 색상 입력 -->
+        <div id="tab-2" class="tab-panel">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <div>
+              <div class="section-title">실물 V2 비대칭 39칸 + 내부 15칸 색상 입력</div>
+              <div id="auto-status-txt" class="section-desc">사용자 입력 최우선 · 3D 실시간 동기화</div>
+            </div>
+            <label class="toggle-label" style="font-size:11px;background:#1e293b;padding:6px 10px;border-radius:10px;border:1px solid var(--bdl);">
+              <input type="checkbox" id="chk-auto-predict" checked onchange="toggleAutoPredict()" /> ✨ 자동 예상 입력
+            </label>
+          </div>
+
+          <div>
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:6px;">
+              <span>색상 팔레트 (사용자 입력 최우선)</span>
+              <span id="selected-color-label" style="color:#f8fafc;font-weight:700;">흰색 (U)</span>
+            </div>
+            <div id="palette-row" class="palette-row"></div>
+          </div>
+
+          <div id="net-grid" class="net-grid"></div>
+
+          <div class="history-box" style="border-color:rgba(34,211,238,0.32);background:rgba(14,116,144,0.08);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div>
+                <div style="font-size:12px;font-weight:800;color:#67e8f9;">🔍 내부 3×3 숨겨진 면 입력 (U · F · R 15칸)</div>
+                <div style="font-size:11px;color:var(--muted);margin-top:2px;">보이는 면으로 확정되는 칸은 자동으로 채우고, 나머지만 직접 칠합니다.</div>
+              </div>
+              <button class="btn-secondary" style="font-size:11px;padding:6px 9px;" onclick="focusHiddenCoreXRay()">X-Ray 켜고 보기</button>
+            </div>
+            <div id="hidden-hint" class="diag-box diag-info"></div>
+            <button class="btn-cyan" style="font-size:12px;" onclick="recalcHiddenCore()">✨ 숨은 칸 비우고 보이는 면으로 추론</button>
+            <div id="hidden-net-grid" class="net-grid" style="grid-template-columns:repeat(3,1fr);"></div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:8px;">
+            <button class="btn-emerald" onclick="applyColorInputTo3D()">✅ 입력 완료 · 3D 적용</button>
+            <button class="btn-secondary" onclick="undoColorInput()">↺ 실행 취소</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:6px;border-top:1px solid var(--bd);">
+            <button class="btn-secondary" onclick="clearAllColors()">🧹 전체 지우기</button>
+            <button class="btn-danger-soft" onclick="openConfirmModal('solvedColors')">↺ 완성 색으로 채우기</button>
+          </div>
+
+          <div class="history-box">
+            <div style="font-size:12px;font-weight:700;">📦 JSON 내보내기 / 불러오기</div>
+            <div style="font-size:11px;color:var(--muted);">외관 39칸 + 내부 15칸 색상 데이터를 JSON으로 공유하거나 파일로 백업·복원합니다.</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <button class="btn-secondary" style="font-size:11px;" onclick="copyStateJson()">📋 JSON 복사</button>
+              <button class="btn-secondary" style="font-size:11px;" onclick="downloadStateJson()">💾 .json 파일 저장</button>
+            </div>
+            <button class="btn-primary" style="font-size:12px;padding:9px;" onclick="openJsonModal()">📥 JSON 붙여넣기 / 불러오기</button>
+          </div>
+        </div>
+
+        <!-- TAB 3: 3D 솔버 -->
+        <div id="tab-3" class="tab-panel">
+          <div>
+            <div class="section-title">실제 입력 색상 기반 3D 단계별 솔버</div>
+            <div class="section-desc">외관 39칸 + 내부 15칸(총 54칸)을 분석해, <b>돌출 블록이 서로 걸리지 않는 회전만</b> 써서 코너 → 센터 → 엣지까지 전체 해법을 계산합니다.</div>
+          </div>
+
+          <button class="btn-emerald" style="width:100%;" onclick="solveFullPuppetV2FromColors()">🚀 전체 완주 해법 계산 (외부 2×2 + 내부 3×3 자동 풀이)</button>
+          <button class="btn-cyan" style="width:100%;" onclick="solveFromEnteredColors()">⚡ 1단계 외부 코너만 최단 해법 계산 (충돌 없는 수만)</button>
+          <button id="btn-reverse-history" class="btn-secondary" style="width:100%;display:none;" onclick="generateReverseHistorySolution()">⏪ 3D 조작 기록 역순으로 복구</button>
+
+          <div id="solver-diag-box" class="diag-box"></div>
+
+          <div class="solver-display">
+            <div id="solver-step-meta" style="font-size:11px;color:var(--cyan);font-weight:700;">대기 중</div>
+            <div id="solver-current-move" class="solver-move-big">-</div>
+            <div id="solver-current-desc" style="font-size:12px;color:#cbd5e1;">색상을 입력하거나 큐브를 섞은 뒤 해법 계산 버튼을 눌러주세요.</div>
+            <div class="progress-track" style="margin-top:4px;"><div id="solver-progress-fill" class="progress-fill"></div></div>
+          </div>
+
+          <div class="solver-controls">
+            <button class="btn-secondary" onclick="solverStepPrev()">◀ 이전</button>
+            <button id="btn-solver-play" class="btn-primary" onclick="solverTogglePlay()">▶ 자동 재생</button>
+            <button class="btn-secondary" onclick="solverStepNext()">다음 ▶</button>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:#cbd5e1;">
+            <span style="font-weight:700;">해법 수순 목록 (클릭하여 이동)</span>
+            <span id="solver-progress-text" style="color:var(--cyan);font-weight:700;">0 / 0</span>
+          </div>
+          <div id="solver-chips" class="solver-chips">
+            <span style="font-size:11px;color:#64748b;">생성된 해법이 여기에 표시됩니다.</span>
+          </div>
+
+          <div class="history-box">
+            <div style="font-size:12px;font-weight:700;color:#67e8f9;">🧩 2단계 내부 3×3 엣지 코너보존 핵심 공식 프리셋</div>
+            <div class="preset-alg-grid">
+              <button class="btn-secondary" style="font-size:11px;" onclick="loadPresetAlgorithm('M\' U2 M U2', 'M 슬라이스 3-엣지 순환')">M' U2 M U2 (3순환)</button>
+              <button class="btn-secondary" style="font-size:11px;" onclick="loadPresetAlgorithm('E\' R2 E R2', 'E 슬라이스 3-엣지 순환')">E' R2 E R2 (가로순환)</button>
+              <button class="btn-secondary" style="font-size:11px;" onclick="loadPresetAlgorithm('S\' F2 S F2', 'S 슬라이스 3-엣지 순환')">S' F2 S F2 (앞뒤순환)</button>
+              <button class="btn-secondary" style="font-size:11px;" onclick="loadPresetAlgorithm('M\' U M\' U M\' U2 M U M U M U2', '2-엣지 방향 뒤집기 (Flip)')">2-엣지 뒤집기 (Flip)</button>
+            </div>
+          </div>
+
+          <div id="solver-phase2-box" class="diag-box diag-info"></div>
+          <button class="btn-secondary" style="font-size:11px;" onclick="openJsonModal()">📦 JSON 상태 복사 / 불러오기</button>
+        </div>
+
+        <!-- TAB 4: V2 체험 -->
+        <div id="tab-4" class="tab-panel">
+          <div>
+            <div class="section-title">퍼핏큐브 V2 내부 3×3 슬라이스 체험</div>
+            <div class="section-desc">외부 큰 코너가 고정된 채 내부 3×3×3 가운데 층(E·M·S)이 회전하며 숨겨진 엣지가 이동하는 메커니즘을 직접 체험합니다.</div>
+          </div>
+
+          <div class="demo-card">
+            <div style="font-size:13px;font-weight:800;color:#67e8f9;">🌀 E 슬라이스 체험 (위아래 사이 내부 3×3 회전)</div>
+            <div style="font-size:12px;color:#cbd5e1;line-height:1.5;">
+              위·아래 층을 고정한 채 가운데 가로층(<b>E</b>)을 회전시킵니다. 숨겨져 있던 <b>빨강-초록 FR 엣지</b>가 주황/파랑 혼합면으로 이동하는 실물 움직임을 확인하세요.
+            </div>
+            <button class="btn-cyan" onclick="runESliceDemo()">▶ E 슬라이스 체험하기</button>
+          </div>
+
+          <div class="demo-card">
+            <div style="font-size:13px;font-weight:800;color:#fcd34d;">🔁 M 슬라이스 3-엣지 순환 (M' U2 M U2)</div>
+            <div style="font-size:12px;color:#cbd5e1;line-height:1.5;">
+              외부 2×2×2 코너 8개의 위치와 색을 완벽하게 유지한 채, 내부 3×3×3 엣지 3개만 순환시키는 핵심 공식(<b>M' U2 M U2</b>)을 3D 애니메이션으로 시연합니다.
+            </div>
+            <button class="btn-primary" onclick="runM3CycleDemo()">▶ M' U2 M U2 3-엣지 순환 시연</button>
+          </div>
+
+          <div class="demo-card">
+            <div style="font-size:13px;font-weight:800;color:#a7f3d0;">🔍 내부 코어 X-Ray 켜고 E/M/S 연속 회전</div>
+            <div style="font-size:12px;color:#cbd5e1;line-height:1.5;">
+              외부 코너 8개를 반투명 유리(X-Ray)로 전환해 안쪽에 숨겨진 12개 엣지와 6개 센터가 <b>E → M → S</b> 축으로 맞물려 도는 모습을 투시합니다.
+            </div>
+            <button class="btn-secondary" onclick="runXRaySliceDemo()">🔍 X-Ray + E/M/S 연속 회전</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div id="confirm-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <h3 id="confirm-title" style="font-size:15px;font-weight:800;">확인</h3>
+      <p id="confirm-desc" style="font-size:12px;color:var(--muted);line-height:1.5;"></p>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeConfirmModal()">취소</button>
+        <button class="btn-primary" style="background:var(--rose);" onclick="executeConfirmModal()">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- JSON Import/Export Modal -->
+  <div id="json-modal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:430px;">
+      <div>
+        <h3 style="font-size:15px;font-weight:800;margin-bottom:4px;">📥 JSON 붙여넣기 / 불러오기</h3>
+        <p style="font-size:12px;color:var(--muted);">JSON 텍스트를 붙여넣거나 .json 파일을 선택해 외관 39칸 + 내부 15칸 색상을 불러옵니다.</p>
+      </div>
+      <textarea id="json-textarea" class="json-textarea" placeholder="{&quot;app&quot;:&quot;puppet_cube_v2&quot;,&quot;version&quot;:13,&quot;tiles&quot;:{}}"></textarea>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <label class="btn-secondary" style="font-size:11px;padding:7px 10px;cursor:pointer;">
+          📂 .json 파일 선택
+          <input type="file" accept=".json,application/json" style="display:none;" onchange="handleJsonFile(event)" />
+        </label>
+        <button class="btn-secondary" style="font-size:11px;padding:7px 10px;" onclick="copyStateJson()">📋 현재 상태 복사</button>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-secondary" onclick="closeJsonModal()">닫기</button>
+        <button class="btn-emerald" style="padding:10px;" onclick="applyImportedJson()">✅ 불러와서 3D 적용</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast"></div>
+
+  <!-- Mobile Debug Console (Collapsed by default) -->
+  <button id="dbg-fab" class="dbg-fab" onclick="toggleDebugPanel()">🐞 로그 (에러 0)</button>
+  <div id="dbg-panel" class="dbg-panel">
+    <div class="dbg-head">
+      <span>🐞 디버그 콘솔</span>
+      <div class="dbg-filters">
+        <button class="dbg-fbtn active" data-f="ALL" onclick="setDbgFilter('ALL')">전체</button>
+        <button class="dbg-fbtn" data-f="ERR" onclick="setDbgFilter('ERR')">ERR</button>
+        <button class="dbg-fbtn" data-f="WRN" onclick="setDbgFilter('WRN')">WRN</button>
+        <button class="dbg-fbtn" data-f="SYS" onclick="setDbgFilter('SYS')">SYS</button>
+      </div>
+      <div style="display:flex;gap:4px;">
+        <button class="btn-secondary" style="padding:3px 7px;font-size:10px;" onclick="copyDebugLogs()">복사</button>
+        <button class="btn-secondary" style="padding:3px 7px;font-size:10px;" onclick="clearDebugLogs()">지우기</button>
+        <button class="btn-secondary" style="padding:3px 7px;font-size:10px;" onclick="toggleDebugPanel()">닫기</button>
+      </div>
+    </div>
+    <div id="dbg-body" class="dbg-body"></div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 0. MOBILE DEBUG CONSOLE
+    // =========================================================================
+    const dbgLogs = [];
+    let dbgErrCount = 0;
+    let dbgFilter = 'ALL';
+
+    function pushLog(level, msg) {
+      const text = String(msg);
+      if (text.includes('ResizeObserver loop')) return;
+      const t = new Date().toTimeString().slice(0, 8);
+      dbgLogs.push({ level, t, text });
+      if (dbgLogs.length > 180) dbgLogs.shift();
+      if (level === 'ERR') dbgErrCount++;
+      const fab = document.getElementById('dbg-fab');
+      if (fab) fab.textContent = `🐞 로그 (에러 ${dbgErrCount})`;
+      renderDebugLogs();
+    }
+
+    function renderDebugLogs() {
+      const body = document.getElementById('dbg-body');
+      if (!body) return;
+      body.innerHTML = '';
+      for (const l of dbgLogs) {
+        if (dbgFilter !== 'ALL' && l.level !== dbgFilter) continue;
+        const div = document.createElement('div');
+        div.className = `dbg-line dbg-${l.level}`;
+        div.textContent = `[${l.t}] [${l.level}] ${l.text}`;
+        body.appendChild(div);
+      }
+      body.scrollTop = body.scrollHeight;
+    }
+
+    function setDbgFilter(f) {
+      dbgFilter = f;
+      document.querySelectorAll('.dbg-fbtn').forEach(b => b.classList.toggle('active', b.dataset.f === f));
+      renderDebugLogs();
+    }
+
+    window.addEventListener('error', (ev) => {
+      if (ev && ev.message && ev.message.includes('ResizeObserver loop')) return;
+      pushLog('ERR', ev ? `${ev.message || 'Runtime Error'} (L${ev.lineno || 0})` : 'Unknown Error');
+    });
+    window.addEventListener('unhandledrejection', (ev) => {
+      pushLog('ERR', `Promise: ${ev && ev.reason ? (ev.reason.message || ev.reason) : 'Rejected'}`);
+    });
+
+    function toggleDebugPanel() {
+      const p = document.getElementById('dbg-panel');
+      if (p) p.classList.toggle('open');
+    }
+    function clearDebugLogs() {
+      dbgLogs.length = 0;
+      dbgErrCount = 0;
+      const f = document.getElementById('dbg-fab');
+      if (f) f.textContent = '🐞 로그 (에러 0)';
+      renderDebugLogs();
+    }
+    function copyDebugLogs() {
+      const txt = dbgLogs.map(l => `[${l.t}] [${l.level}] ${l.text}`).join('\n') || 'No logs';
+      copyToClipboard(txt, '📋 디버그 로그를 복사했습니다.');
+    }
+
+    // =========================================================================
+    // 1. CONSTANTS & PUPPET CUBE V2 EXACT 26-PIECE MECHANISM
+    // =========================================================================
+    const STORAGE_KEY = 'puppet_cube_v2_state_v13';
+    const SCHEMA_VERSION = 13;
+    const THREE_CDNS = [
+      'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+      'https://unpkg.com/three@0.128.0/build/three.min.js',
+      'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js'
+    ];
+
+    const FACE_ORDER = ['U', 'F', 'R', 'D', 'L', 'B'];
+    const OPPOSITE_FACE = { U: 'D', D: 'U', F: 'B', B: 'F', R: 'L', L: 'R' };
+    const FACE_META = {
+      U: { name: '흰색', title: 'U 윗면·흰색 (2×2)', hex: '#f8fafc', txt: '#0f172a', axis: 'y', layer: 1, dir: 1 },
+      F: { name: '초록', title: 'F 앞면·초록 (2×2)', hex: '#16a34a', txt: '#ffffff', axis: 'z', layer: 1, dir: 1 },
+      R: { name: '빨강', title: 'R 오른쪽·빨강 (2×2)', hex: '#dc2626', txt: '#ffffff', axis: 'x', layer: 1, dir: 1 },
+      D: { name: '노랑', title: 'D 아랫면·노랑 (혼합)', hex: '#eab308', txt: '#0f172a', axis: 'y', layer: -1, dir: -1 },
+      L: { name: '주황', title: 'L 왼쪽·주황 (혼합)', hex: '#f97316', txt: '#ffffff', axis: 'x', layer: -1, dir: -1 },
+      B: { name: '파랑', title: 'B 뒷면·파랑 (혼합)', hex: '#2563eb', txt: '#ffffff', axis: 'z', layer: -1, dir: -1 }
+    };
+
+    const SLICE_ORDER = ['E', 'M', 'S'];
+    const SLICE_META = {
+      E: { name: '가로 중앙 (y=0)', desc: '위아래 사이 3×3', axis: 'y', layer: 0, dir: -1 },
+      M: { name: '세로 중앙 (x=0)', desc: '좌우 사이 3×3', axis: 'x', layer: 0, dir: -1 },
+      S: { name: '앞뒤 중앙 (z=0)', desc: '앞뒤 사이 3×3', axis: 'z', layer: 0, dir: 1 }
+    };
+    const ALL_MOVES_META = Object.assign({}, FACE_META, SLICE_META);
+
+    // 39 Canonical Visible Tile IDs
+    const FACE_TILE_IDS = {
+      U: ['U_UBL', 'U_UBR', 'U_UFL', 'U_UFR'],
+      F: ['F_UFL', 'F_UFR', 'F_DFL', 'F_DFR'],
+      R: ['R_UFR', 'R_UBR', 'R_DFR', 'R_DBR'],
+      D: ['D_DFL', 'D_DFR', 'D_DBL', 'D_DBR', 'D_DF', 'D_DR', 'D_DB', 'D_DL', 'D_C'],
+      L: ['L_UBL', 'L_UFL', 'L_DBL', 'L_DFL', 'L_UL', 'L_FL', 'L_DL', 'L_BL', 'L_C'],
+      B: ['B_UBR', 'B_UBL', 'B_DBR', 'B_DBL', 'B_UB', 'B_BL', 'B_DB', 'B_BR', 'B_C']
+    };
+
+    // 15 Hidden Internal 3x3x3 Core Tile IDs [Top, Right, Bottom, Left, Center]
+    const HIDDEN_CORE_FACES = ['U', 'F', 'R'];
+    const HIDDEN_CORE_TILE_IDS = {
+      U: ['U_UB', 'U_UR', 'U_UF', 'U_UL', 'U_C'],
+      F: ['F_UF', 'F_FR', 'F_DF', 'F_FL', 'F_C'],
+      R: ['R_UR', 'R_BR', 'R_DR', 'R_FR', 'R_C']
+    };
+    const HIDDEN_CORE_TITLES = {
+      U: '내부 U·윗면',
+      F: '내부 F·앞면',
+      R: '내부 R·오른쪽'
+    };
+
+    // 8 Corner Slots in cyclic CW order [U/D sticker, CW1, CW2]
+    const CORNER_SLOTS = [
+      { name: 'UFR', stickers: [['U', 3], ['R', 0], ['F', 1]], solved: ['U', 'R', 'F'] },
+      { name: 'UFL', stickers: [['U', 2], ['F', 0], ['L', 1]], solved: ['U', 'F', 'L'] },
+      { name: 'UBL', stickers: [['U', 0], ['L', 0], ['B', 1]], solved: ['U', 'L', 'B'] },
+      { name: 'UBR', stickers: [['U', 1], ['B', 0], ['R', 1]], solved: ['U', 'B', 'R'] },
+      { name: 'DFR', stickers: [['D', 1], ['F', 3], ['R', 2]], solved: ['D', 'F', 'R'] },
+      { name: 'DFL', stickers: [['D', 0], ['L', 3], ['F', 2]], solved: ['D', 'L', 'F'] },
+      { name: 'DBL', stickers: [['D', 2], ['B', 3], ['L', 2]], solved: ['D', 'B', 'L'] },
+      { name: 'DBR', stickers: [['D', 3], ['R', 3], ['B', 2]], solved: ['D', 'R', 'B'] }
+    ];
+    const VALID_CORNER_TRIPLETS = CORNER_SLOTS.map(c => c.solved);
+
+    // =========================================================================
+    // 2. APP STATE & HELPERS
+    // =========================================================================
+    let activeTab = 1;
+    let selectedColor = 'U';
+    let autoPredictOn = true;
+    let colorInputData = createSolvedColorInput();
+    let hiddenCoreInputData = createSolvedHiddenCoreInput();
+    let autoPredictedMap = {};
+    let colorUndoStack = [];
+
+    let pieces26 = [];
+    let moveHistory = [];
+    let solutionMoves = [];
+    let solverStepIdx = 0;
+    let solverPlaying = false;
+    let solverPlayTimer = null;
+
+    let camTheta = 0.68, camPhi = 1.08, camRadius = 9.4;
+    let xrayOn = false, cutPlaneOn = false, axisLabelsOn = true;
+
+    let threeReady = false;
+    let scene, camera, renderer, cubeGroup, cutPlaneMesh;
+    let pieceGroups = {};
+    let stickerMeshMap = {};          // 39 visible tiles -> THREE.Mesh
+    let hiddenCoreStickerMeshes = {}; // 15 hidden internal core tiles -> THREE.Mesh
+    let isAnimating = false;
+    let activeAnim = null;
+    let moveQueue = [];
+    let pendingModalAction = null;
+    let liveShape = null;        // 현재 코너 8개의 위치·돌출 방향 (충돌 판정용)
+    let builtShapeSig = '';
+    let solutionBase = 0;        // 해법을 불러온 시점의 회전 기록 길이
+    let solutionNotes = [];
+    let solverBusy = false;
+    let toastTimer = null;
+    let saveFlashTimer = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function createSolvedColorInput() {
+      const d = {};
+      for (const f of FACE_ORDER) d[f] = new Array(FACE_TILE_IDS[f].length).fill(f);
+      return d;
+    }
+    function createBlankColorInput() {
+      const d = {};
+      for (const f of FACE_ORDER) d[f] = new Array(FACE_TILE_IDS[f].length).fill('');
+      return d;
+    }
+    function createSolvedHiddenCoreInput() {
+      const d = {};
+      for (const f of HIDDEN_CORE_FACES) d[f] = new Array(5).fill(f);
+      return d;
+    }
+    function createBlankHiddenCoreInput() {
+      const d = {};
+      for (const f of HIDDEN_CORE_FACES) d[f] = new Array(5).fill('');
+      return d;
+    }
+
+    function showToast(msg, ok = true) {
+      const el = $('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.style.borderColor = ok ? 'rgba(16, 185, 129, 0.45)' : 'rgba(244, 63, 94, 0.5)';
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function copyToClipboard(txt, okMsg) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(okMsg || '📋 클립보드에 복사했습니다.', true);
+      } catch (e) {
+        pushLog('ERR', '클립보드 복사 실패: ' + e.message);
+        showToast('복사에 실패했습니다.', false);
+      }
+    }
+
+    // =========================================================================
+    // 3. 4-LAYER PERSISTENCE (localStorage, sessionStorage, window.name, hash)
+    // =========================================================================
+    function buildPersistPayload() {
+      return {
+        app: 'puppet_cube_v2',
+        schemaVersion: SCHEMA_VERSION,
+        activeTab,
+        selectedColor,
+        autoPredictOn,
+        colorInputData,
+        hiddenCoreInputData,
+        autoPredictedMap,
+        moveHistory,
+        camTheta,
+        camPhi,
+        camRadius,
+        xrayOn,
+        cutPlaneOn,
+        axisLabelsOn
+      };
+    }
+
+    function saveState() {
+      try {
+        const raw = JSON.stringify(buildPersistPayload());
+        try { localStorage.setItem(STORAGE_KEY, raw); } catch (e) {}
+        try { sessionStorage.setItem(STORAGE_KEY, raw); } catch (e) {}
+        try { window.name = 'PCV2_V13:' + raw; } catch (e) {}
+        const badge = $('autosave-badge');
+        if (badge) {
+          badge.classList.add('flash');
+          clearTimeout(saveFlashTimer);
+          saveFlashTimer = setTimeout(() => badge.classList.remove('flash'), 350);
+        }
+      } catch (e) {
+        pushLog('WRN', '자동 저장 경고: ' + e.message);
+      }
+    }
+
+    function loadSavedState() {
+      const candidates = [];
+      try { const a = localStorage.getItem(STORAGE_KEY); if (a) candidates.push(a); } catch (e) {}
+      try { const b = sessionStorage.getItem(STORAGE_KEY); if (b) candidates.push(b); } catch (e) {}
+      try {
+        if (typeof window.name === 'string' && window.name.startsWith('PCV2_V13:')) {
+          candidates.push(window.name.slice(9));
+        }
+      } catch (e) {}
+
+      for (const raw of candidates) {
+        try {
+          const obj = JSON.parse(raw);
+          if (!obj || obj.schemaVersion !== SCHEMA_VERSION) continue;
+          if (typeof obj.activeTab === 'number') activeTab = obj.activeTab;
+          if (typeof obj.selectedColor === 'string') selectedColor = obj.selectedColor;
+          if (typeof obj.autoPredictOn === 'boolean') autoPredictOn = obj.autoPredictOn;
+          if (obj.colorInputData && typeof obj.colorInputData === 'object') {
+            for (const f of FACE_ORDER) {
+              if (Array.isArray(obj.colorInputData[f]) && obj.colorInputData[f].length === FACE_TILE_IDS[f].length) {
+                colorInputData[f] = obj.colorInputData[f].slice();
+              }
+            }
+          }
+          if (obj.hiddenCoreInputData && typeof obj.hiddenCoreInputData === 'object') {
+            for (const f of HIDDEN_CORE_FACES) {
+              if (Array.isArray(obj.hiddenCoreInputData[f]) && obj.hiddenCoreInputData[f].length === 5) {
+                hiddenCoreInputData[f] = obj.hiddenCoreInputData[f].slice();
+              }
+            }
+          }
+          if (obj.autoPredictedMap && typeof obj.autoPredictedMap === 'object') {
+            autoPredictedMap = obj.autoPredictedMap;
+          }
+          if (Array.isArray(obj.moveHistory)) moveHistory = obj.moveHistory.slice();
+          if (typeof obj.camTheta === 'number') camTheta = obj.camTheta;
+          if (typeof obj.camPhi === 'number') camPhi = obj.camPhi;
+          if (typeof obj.camRadius === 'number') camRadius = obj.camRadius;
+          if (typeof obj.xrayOn === 'boolean') xrayOn = obj.xrayOn;
+          if (typeof obj.cutPlaneOn === 'boolean') cutPlaneOn = obj.cutPlaneOn;
+          if (typeof obj.axisLabelsOn === 'boolean') axisLabelsOn = obj.axisLabelsOn;
+          pushLog('SYS', '저장된 상태 복원 완료 (v13)');
+          return;
+        } catch (e) {}
+      }
+    }
+
+    function clearAllPersistence() {
+      try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      try { sessionStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      try { if (window.name && window.name.startsWith('PCV2_')) window.name = ''; } catch (e) {}
+    }
+
+    // =========================================================================
+    // 4. UI TABS, PALETTE, ASYMMETRIC SVG NET & HIDDEN CORE NET
+    // =========================================================================
+    function switchTab(idx) {
+      activeTab = idx;
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active', Number(btn.dataset.tab) === idx);
+      });
+      document.querySelectorAll('.tab-panel').forEach((p, i) => {
+        p.classList.toggle('active', i + 1 === idx);
+      });
+      if (idx === 3) updatePhase2Diag();
+      saveState();
+    }
+
+    function renderControlGridsOnce() {
+      const outerEl = $('outer-ctrl-grid');
+      if (outerEl) {
+        outerEl.innerHTML = '';
+        for (const f of FACE_ORDER) {
+          const m = FACE_META[f];
+          const card = document.createElement('div');
+          card.className = 'face-ctrl-card';
+          const head = document.createElement('div');
+          head.className = 'face-ctrl-head';
+          head.innerHTML = `<span class="dot-name"><span class="color-dot" style="background:${m.hex}"></span>${f} (${m.name})</span><span class="free-tag" data-free="${f}" style="color:#6ee7b7;font-size:10px;">가능</span>`;
+          const btns = document.createElement('div');
+          btns.className = 'face-ctrl-btns';
+          const b1 = document.createElement('button');
+          b1.textContent = `${f} ↻`;
+          b1.dataset.move = f;
+          b1.addEventListener('click', () => queueMove(f));
+          const b2 = document.createElement('button');
+          b2.textContent = `${f}' ↺`;
+          b2.dataset.move = f + "'";
+          b2.addEventListener('click', () => queueMove(f + "'"));
+          btns.appendChild(b1);
+          btns.appendChild(b2);
+          card.appendChild(head);
+          card.appendChild(btns);
+          outerEl.appendChild(card);
+        }
+      }
+
+      const sliceEl = $('slice-ctrl-grid');
+      if (sliceEl) {
+        sliceEl.innerHTML = '';
+        for (const s of SLICE_ORDER) {
+          const m = SLICE_META[s];
+          const card = document.createElement('div');
+          card.className = 'face-ctrl-card slice-card';
+          const head = document.createElement('div');
+          head.className = 'face-ctrl-head';
+          head.innerHTML = `<span style="color:#67e8f9;">${s} 슬라이스</span><span style="color:#94a3b8;font-size:10px;">${m.desc}</span>`;
+          const btns = document.createElement('div');
+          btns.className = 'face-ctrl-btns';
+          const b1 = document.createElement('button');
+          b1.textContent = `${s} ↻`;
+          b1.addEventListener('click', () => queueMove(s));
+          const b2 = document.createElement('button');
+          b2.textContent = `${s}' ↺`;
+          b2.addEventListener('click', () => queueMove(s + "'"));
+          btns.appendChild(b1);
+          btns.appendChild(b2);
+          card.appendChild(head);
+          card.appendChild(btns);
+          sliceEl.appendChild(card);
+        }
+      }
+    }
+
+    function renderPaletteUI() {
+      const row = $('palette-row');
+      if (!row) return;
+      row.innerHTML = '';
+      const items = [
+        ...FACE_ORDER.map(f => ({ key: f, label: f, bg: FACE_META[f].hex, txt: FACE_META[f].txt })),
+        { key: '', label: '지움', bg: '#334155', txt: '#e2e8f0' }
+      ];
+      for (const it of items) {
+        const b = document.createElement('button');
+        b.className = 'pal-btn' + (selectedColor === it.key ? ' selected' : '');
+        b.style.background = it.bg;
+        b.style.color = it.txt;
+        b.textContent = it.label;
+        b.addEventListener('click', () => {
+          selectedColor = it.key;
+          const lbl = $('selected-color-label');
+          if (lbl) lbl.textContent = it.key ? `${FACE_META[it.key].name} (${it.key})` : '지우개 (빈 칸)';
+          renderPaletteUI();
+          saveState();
+        });
+        row.appendChild(b);
+      }
+    }
+
+    function pushColorUndo() {
+      colorUndoStack.push({
+        colorInputData: JSON.parse(JSON.stringify(colorInputData)),
+        hiddenCoreInputData: JSON.parse(JSON.stringify(hiddenCoreInputData)),
+        autoPredictedMap: JSON.parse(JSON.stringify(autoPredictedMap))
+      });
+      if (colorUndoStack.length > 30) colorUndoStack.shift();
+    }
+
+    function undoColorInput() {
+      if (colorUndoStack.length === 0) {
+        showToast('되돌릴 입력 기록이 없습니다.', false);
+        return;
+      }
+      const prev = colorUndoStack.pop();
+      colorInputData = prev.colorInputData;
+      hiddenCoreInputData = prev.hiddenCoreInputData;
+      autoPredictedMap = prev.autoPredictedMap;
+      if (autoPredictOn) runAutoPredict();
+      renderAsymmetricNetUI();
+      syncColorsTo3D();
+      refreshStatusAndControls();
+      saveState();
+      showToast('↺ 직전 색상 입력을 취소했습니다.', true);
+    }
+
+    function clearAllColors() {
+      pushColorUndo();
+      colorInputData = createBlankColorInput();
+      hiddenCoreInputData = createBlankHiddenCoreInput();
+      autoPredictedMap = {};
+      deduceHiddenEdges();
+      renderAsymmetricNetUI();
+      syncColorsTo3D();
+      refreshStatusAndControls();
+      saveState();
+      showToast('🧹 외관 39칸 + 내부 15칸을 모두 비웠습니다. (실행 취소 가능)', true);
+    }
+
+    function fillSolvedColors() {
+      pushColorUndo();
+      colorInputData = createSolvedColorInput();
+      hiddenCoreInputData = createSolvedHiddenCoreInput();
+      autoPredictedMap = {};
+      deduceHiddenEdges();
+      renderAsymmetricNetUI();
+      syncColorsTo3D();
+      refreshStatusAndControls();
+      saveState();
+      showToast('✨ 외관 39칸 + 내부 15칸을 완성 색상으로 채웠습니다.', true);
+    }
+
+    function toggleAutoPredict() {
+      const chk = $('chk-auto-predict');
+      autoPredictOn = chk ? chk.checked : true;
+      if (autoPredictOn) {
+        runAutoPredict();
+      } else {
+        for (const key of Object.keys(autoPredictedMap)) {
+          const parts = key.split(':');
+          if (parts[0] === 'H') {
+            hiddenCoreInputData[parts[1]][Number(parts[2])] = '';
+          } else {
+            colorInputData[parts[0]][Number(parts[1])] = '';
+          }
+        }
+        autoPredictedMap = {};
+      }
+      renderAsymmetricNetUI();
+      syncColorsTo3D();
+      saveState();
+    }
+
+    function onTileClick(face, idx) {
+      pushColorUndo();
+      const key = `${face}:${idx}`;
+      delete autoPredictedMap[key];
+      colorInputData[face][idx] = selectedColor;
+      if (autoPredictOn) runAutoPredict();
+      renderAsymmetricNetUI();
+      syncColorsTo3D();
+      refreshStatusAndControls();
+      saveState();
+    }
+
+    function onHiddenTileClick(face, idx) {
+      pushColorUndo();
+      const key = `H:${face}:${idx}`;
+      delete autoPredictedMap[key];
+      hiddenCoreInputData[face][idx] = selectedColor;
+      if (autoPredictOn) runAutoPredict();
+      renderAsymmetricNetUI();
+      syncColorsTo3D();
+      refreshStatusAndControls();
+      saveState();
+    }
+
+    function runAutoPredict() {
+      // Clear previous auto-predicted slots so they are recomputed purely from manual inputs
+      for (const key of Object.keys(autoPredictedMap)) {
+        const parts = key.split(':');
+        if (parts[0] === 'H') {
+          hiddenCoreInputData[parts[1]][Number(parts[2])] = '';
+        } else {
+          colorInputData[parts[0]][Number(parts[1])] = '';
+        }
+      }
+      autoPredictedMap = {};
+
+      let changed = true;
+      let iter = 0;
+      while (changed && iter < 6) {
+        changed = false;
+        iter++;
+
+        // Rule 1: Corner 2-of-3 deduction
+        for (const slot of CORNER_SLOTS) {
+          const vals = slot.stickers.map(([f, i]) => colorInputData[f][i]);
+          const emptyIdx = [];
+          vals.forEach((v, k) => { if (!v) emptyIdx.push(k); });
+          if (emptyIdx.length === 1) {
+            const miss = emptyIdx[0];
+            const k1 = (miss + 1) % 3;
+            const k2 = (miss + 2) % 3;
+            const c1 = vals[k1], c2 = vals[k2];
+            if (c1 && c2 && c1 !== c2 && OPPOSITE_FACE[c1] !== c2) {
+              for (const trip of VALID_CORNER_TRIPLETS) {
+                for (let r = 0; r < 3; r++) {
+                  if (trip[(r + k1) % 3] === c1 && trip[(r + k2) % 3] === c2) {
+                    const deduced = trip[(r + miss) % 3];
+                    const [tf, ti] = slot.stickers[miss];
+                    colorInputData[tf][ti] = deduced;
+                    autoPredictedMap[`${tf}:${ti}`] = true;
+                    changed = true;
+                    break;
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // Rule 2: Visible mixed centers (D_C=D[8], L_C=L[8], B_C=B[8]) form cyclic (D, B, L)
+        const cD = colorInputData.D[8], cL = colorInputData.L[8], cB = colorInputData.B[8];
+        const cArr = [cD, cB, cL];
+        const cEmpty = cArr.map((v, k) => v ? -1 : k).filter(k => k >= 0);
+        if (cEmpty.length === 1) {
+          const m = cEmpty[0];
+          const k1 = (m + 1) % 3, k2 = (m + 2) % 3;
+          const v1 = cArr[k1], v2 = cArr[k2];
+          if (v1 && v2 && v1 !== v2 && OPPOSITE_FACE[v1] !== v2) {
+            for (const trip of VALID_CORNER_TRIPLETS) {
+              for (let r = 0; r < 3; r++) {
+                if (trip[(r + k1) % 3] === v1 && trip[(r + k2) % 3] === v2) {
+                  const deduced = trip[(r + m) % 3];
+                  const targetFace = ['D', 'B', 'L'][m];
+                  colorInputData[targetFace][8] = deduced;
+                  autoPredictedMap[`${targetFace}:8`] = true;
+                  changed = true;
+                  break;
+                }
+              }
+            }
+          }
+        }
+
+        // Rule 3: Hidden internal centers (U_C, F_C, R_C) opposite to (D_C, B_C, L_C)
+        const centerPairs = [['D', 'U'], ['B', 'F'], ['L', 'R']];
+        for (const [visF, hidF] of centerPairs) {
+          const visC = colorInputData[visF][8];
+          if (visC && !hiddenCoreInputData[hidF][4]) {
+            hiddenCoreInputData[hidF][4] = OPPOSITE_FACE[visC];
+            autoPredictedMap[`H:${hidF}:4`] = true;
+            changed = true;
+          }
+        }
+      }
+
+      deduceHiddenEdges();
+
+      const predCount = Object.keys(autoPredictedMap).length;
+      const st = $('auto-status-txt');
+      if (st) st.textContent = predCount > 0 ? `자동 추론 ${predCount}칸 적용됨 · 사용자 입력 최우선` : '사용자 입력 최우선 · 3D 실시간 동기화';
+    }
+
+    // ---- 숨겨진 엣지 추론: 보이는 색 + 조각 중복 금지 + 패리티를 만족하는 배치를 전부 세어
+    //      모든 배치에서 색이 같은 칸만 확정한다.
+    const HIDDEN_EDGE_CELLS = [
+      ['U', 0, 'UB'], ['U', 1, 'UR'], ['U', 2, 'UF'], ['U', 3, 'UL'],
+      ['F', 0, 'UF'], ['F', 1, 'FR'], ['F', 2, 'DF'], ['F', 3, 'FL'],
+      ['R', 0, 'UR'], ['R', 1, 'BR'], ['R', 2, 'DR'], ['R', 3, 'FR']
+    ];
+    let hiddenHint = null; // { total, next:[face,idx], text }
+
+    function analyzeHiddenEdges() {
+      if (FACE_ORDER.some(f => colorInputData[f].some(v => !v))) return { status: 'visible' };
+      const zc = [hiddenCoreInputData.U[4], hiddenCoreInputData.F[4], hiddenCoreInputData.R[4], colorInputData.D[8], colorInputData.L[8], colorInputData.B[8]];
+      const corners = CORNER_SLOTS.map(s => identifyCorner(s.stickers.map(([f, i]) => colorInputData[f][i])));
+      if (zc.some(c => !c) || corners.some(c => !c)) return { status: 'visible' };
+      const z = Uint8Array.from(zc, c => FACE_ORDER.indexOf(c));
+      const odd = a => { let n = 0; for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) if (a[i] > a[j]) n ^= 1; return n; };
+      const wantOdd = odd(corners.map(c => c.id)) ^ odd(z);
+      const flipBase = createFlipParity(SOLVED_EDGES, z);
+      if (flipBase < 0) return { status: 'conflict' };
+      const cand = EDGE_DEFS.map(e => {
+        const a = e.get1(), b = e.get2(), r = [];
+        for (let v = 0; v < 24; v++) {
+          const p = EDGE_SLOTS[v >> 1], c1 = p[v & 1], c2 = p[1 - (v & 1)];
+          if ((!a || a === c1) && (!b || b === c2)) r.push(v);
+        }
+        return r;
+      });
+      const order = cand.map((_, i) => i).sort((a, b) => cand[a].length - cand[b].length);
+      const st = new Array(12), count = Array.from({ length: 12 }, () => new Array(24).fill(0));
+      let used = 0, total = 0, nodes = 0;
+      const go = (k, flip) => {
+        if (++nodes > 1500000) return;
+        if (k === 12) {
+          if ((flip ^ flipBase) || odd(st.map(v => v >> 1)) !== wantOdd) return;
+          total++;
+          for (let i = 0; i < 12; i++) count[i][st[i]]++;
+          return;
+        }
+        const s = order[k];
+        for (const v of cand[s]) {
+          const bit = 1 << (v >> 1);
+          if (used & bit) continue;
+          used |= bit; st[s] = v; go(k + 1, flip ^ (v & 1)); used &= ~bit;
+        }
+      };
+      go(0, 0);
+      if (nodes > 1500000) return { status: 'visible' };
+      if (!total) return { status: 'conflict' };
+      const cells = HIDDEN_EDGE_CELLS.map(([f, i, name]) => {
+        const s = EDGE_DEFS.findIndex(e => e.name === name), side = EDGE_SLOTS[s][0] === f ? 0 : 1, by = {};
+        count[s].forEach((n, v) => { if (n) { const c = EDGE_SLOTS[v >> 1][(v & 1) ^ side]; by[c] = (by[c] || 0) + n; } });
+        return { f, i, name, by };
+      });
+      return { status: 'ok', total, cells };
+    }
+
+    // 숨은 칸을 보려면 어느 가운데 층을 돌리고 어디를 보면 되는지
+    function howToReveal(face, edgeName) {
+      const names = EDGE_DEFS.find(e => e.name === edgeName);
+      const other = names.f1 === face ? names.f2 : names.f1;
+      for (const tok of ['E', "E'", 'M', "M'", 'S', "S'"]) {
+        const [a, layer, cw] = MOVE_AXIS[tok[0]];
+        if (FACE_VEC[face][a] + FACE_VEC[other][a] !== layer) continue;
+        const sign = -cw * (tok.includes("'") ? -1 : 1);
+        const spin = f => VEC_FACE[rotVec90(FACE_VEC[f], a, sign).map(x => x + 0).join()];
+        if ('DLB'.includes(spin(face))) return { tok, see: spin(face), toward: spin(other) };
+      }
+      return null;
+    }
+
+    function deduceHiddenEdges() {
+      hiddenHint = null;
+      const r = analyzeHiddenEdges();
+      if (r.status === 'conflict') {
+        hiddenHint = { bad: true, text: '⚠️ 입력한 색끼리 맞지 않습니다. 보이는 면의 엣지·센터 색을 다시 확인하거나, 아래 버튼으로 숨은 칸을 비워 주세요.' };
+        return;
+      }
+      if (r.status !== 'ok') {
+        hiddenHint = { text: '보이는 39칸을 모두 채우면 숨은 칸을 추론합니다.' };
+        return;
+      }
+      let next = null, bestE = Infinity;
+      for (const c of r.cells) {
+        if (hiddenCoreInputData[c.f][c.i]) continue;
+        const cols = Object.keys(c.by);
+        if (cols.length === 1) {
+          hiddenCoreInputData[c.f][c.i] = cols[0];
+          autoPredictedMap[`H:${c.f}:${c.i}`] = true;
+          continue;
+        }
+        const e = cols.reduce((a, k) => a + c.by[k] * c.by[k], 0) / r.total;
+        if (e < bestE - 1e-9) { bestE = e; next = c; }
+      }
+      if (!next) { hiddenHint = { total: 1, text: '✅ 내부 숨은 칸이 모두 확정되었습니다.' }; return; }
+      const v = howToReveal(next.f, next.name);
+      const where = v ? ` 실물에서 <b>${v.tok}</b>로 가운데 층을 돌리면 <b>${v.see}면의 ${v.toward}쪽 가운데 칸</b>에 그 색이 보입니다. 확인 후 되돌려 주세요.` : '';
+      const dir = ['위', '오른쪽', '아래', '왼쪽'][next.i];
+      hiddenHint = {
+        total: r.total, next: [next.f, next.i],
+        text: `남은 경우 <b>${r.total.toLocaleString()}가지</b>. 다음은 노란 테두리 칸(<b>내부 ${next.f}면 ${dir}</b>, ${Object.keys(next.by).join('/')} 중 하나)만 칠하면 가장 많이 줄어듭니다.${where}`
+      };
+    }
+
+    function recalcHiddenCore() {
+      pushColorUndo();
+      hiddenCoreInputData = createBlankHiddenCoreInput();
+      for (const k of Object.keys(autoPredictedMap)) if (k.startsWith('H:')) delete autoPredictedMap[k];
+      autoPredictOn = true;
+      if ($('chk-auto-predict')) $('chk-auto-predict').checked = true;
+      runAutoPredict();
+      renderAsymmetricNetUI();
+      syncColorsTo3D();
+      refreshStatusAndControls();
+      saveState();
+    }
+
+    function focusHiddenCoreXRay() {
+      xrayOn = true;
+      const chk = $('chk-xray');
+      if (chk) chk.checked = true;
+      applyXRayVisuals();
+      setCameraPreset('2x2');
+      saveState();
+      showToast('🔍 X-Ray 투시 모드를 켰습니다. 내부 3×3 U·F·R 면을 확인하세요.', true);
+    }
+
+    // SVG Helpers for Asymmetric V2 Face Layouts
+    function makeTileAttrs(col, isAuto) {
+      const fill = col ? FACE_META[col].hex : '#1e293b';
+      const stroke = isAuto ? '#38bdf8' : (col ? '#0f172a' : '#475569');
+      const dash = isAuto ? 'stroke-dasharray="5 3"' : (col ? '' : 'stroke-dasharray="4 3"');
+      const sw = isAuto ? '3.5' : '2.2';
+      return `fill="${fill}" stroke="${stroke}" stroke-width="${sw}" ${dash}`;
+    }
+
+    function buildFaceSvgHTML(face) {
+      const arr = colorInputData[face];
+      const is2x2 = (face === 'U' || face === 'F' || face === 'R');
+      let shapes = '';
+
+      if (is2x2) {
+        const rects = [
+          [6, 6, 46, 46], [56, 6, 46, 46],
+          [6, 56, 46, 46], [56, 56, 46, 46]
+        ];
+        rects.forEach((r, i) => {
+          const isAuto = !!autoPredictedMap[`${face}:${i}`];
+          shapes += `<rect class="svg-tile" x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" rx="7" ${makeTileAttrs(arr[i], isAuto)} onclick="onTileClick('${face}',${i})" />`;
+          if (isAuto) shapes += `<text x="${r[0] + 23}" y="${r[1] + 29}" text-anchor="middle" font-size="14" font-weight="900" fill="#0f172a" pointer-events="none">✦</text>`;
+        });
+      } else {
+        // Mixed 4x4 grid coordinates: 0..3 -> x/y = 6, 31, 56, 81 (cell=23, gap=2, 2-cell=48)
+        // L-shape path builder in 4x4 grid (unit=25, pad=6, size=23)
+        const cell = (c, r) => [6 + c * 25, 6 + r * 25, 23, 23];
+        const sq2 = (c, r) => [6 + c * 25, 6 + r * 25, 48, 48];
+        // L-shapes: 'TL' (missing BR), 'TR' (missing BL), 'BL' (missing TR), 'BR' (missing TL)
+        const lPath = (c, r, type) => {
+          const x0 = 6 + c * 25, y0 = 6 + r * 25, x1 = x0 + 23, y1 = y0 + 23, x2 = x0 + 48, y2 = y0 + 48;
+          if (type === 'TL') return `M${x0},${y0} H${x2} V${y1} H${x1} V${y2} H${x0} Z`;
+          if (type === 'TR') return `M${x0},${y0} H${x2} V${y2} H${x1 + 2} V${y1} H${x0} Z`;
+          if (type === 'BL') return `M${x0},${y0} H${x1} V${y1 + 2} H${x2} V${y2} H${x0} Z`;
+          return `M${x1 + 2},${y0} H${x2} V${y2} H${x0} V${y1 + 2} H${x1 + 2} Z`;
+        };
+
+        // Face-specific exact real V2 layouts:
+        // D: [0:DFL(TL-L), 1:DFR(TR-2x2), 2:DBL(BL-1x1), 3:DBR(BR-L), 4:DF(1,1), 5:DR(2,2), 6:DB(1,3), 7:DL(0,2), 8:C(1,2)]
+        // L: [0:UBL(TL-L), 1:UFL(TR-2x2), 2:DBL(BL-1x1), 3:DFL(BR-L), 4:UL(1,1), 5:FL(2,2), 6:DL(1,3), 7:BL(0,2), 8:C(1,2)]
+        // B: [0:UBR(TL-2x2), 1:UBL(TR-L), 2:DBR(BL-L), 3:DBL(BR-1x1), 4:UB(2,1), 5:BL(3,2), 6:DB(2,3), 7:BR(1,2), 8:C(2,2)]
+        let layout;
+        if (face === 'D' || face === 'L') {
+          layout = [
+            { t: 'L', p: lPath(0, 0, 'TL'), cx: 18, cy: 18 },
+            { t: 'R', r: sq2(2, 0), cx: 80, cy: 30 },
+            { t: 'R', r: cell(0, 3), cx: 17, cy: 92 },
+            { t: 'L', p: lPath(2, 2, 'BR'), cx: 92, cy: 92 },
+            { t: 'R', r: cell(1, 1), cx: 42, cy: 42 },
+            { t: 'R', r: cell(2, 2), cx: 67, cy: 67 },
+            { t: 'R', r: cell(1, 3), cx: 42, cy: 92 },
+            { t: 'R', r: cell(0, 2), cx: 17, cy: 67 },
+            { t: 'R', r: cell(1, 2), cx: 42, cy: 67 }
+          ];
+        } else {
+          // B face (mirrored horizontally: 2x2 is Top-Left UBR, 1x1 is Bottom-Right DBL)
+          layout = [
+            { t: 'R', r: sq2(0, 0), cx: 30, cy: 30 },
+            { t: 'L', p: lPath(2, 0, 'TR'), cx: 92, cy: 18 },
+            { t: 'L', p: lPath(0, 2, 'BL'), cx: 18, cy: 92 },
+            { t: 'R', r: cell(3, 3), cx: 92, cy: 92 },
+            { t: 'R', r: cell(2, 1), cx: 67, cy: 42 },
+            { t: 'R', r: cell(3, 2), cx: 92, cy: 67 },
+            { t: 'R', r: cell(2, 3), cx: 67, cy: 92 },
+            { t: 'R', r: cell(1, 2), cx: 42, cy: 67 },
+            { t: 'R', r: cell(2, 2), cx: 67, cy: 67 }
+          ];
+        }
+
+        layout.forEach((item, i) => {
+          const isAuto = !!autoPredictedMap[`${face}:${i}`];
+          if (item.t === 'R') {
+            const [x, y, w, h] = item.r;
+            shapes += `<rect class="svg-tile" x="${x}" y="${y}" width="${w}" height="${h}" rx="5" ${makeTileAttrs(arr[i], isAuto)} onclick="onTileClick('${face}',${i})" />`;
+          } else {
+            shapes += `<path class="svg-tile" d="${item.p}" stroke-linejoin="round" ${makeTileAttrs(arr[i], isAuto)} onclick="onTileClick('${face}',${i})" />`;
+          }
+          if (isAuto) shapes += `<text x="${item.cx}" y="${item.cy + 4}" text-anchor="middle" font-size="11" font-weight="900" fill="#0f172a" pointer-events="none">✦</text>`;
+        });
+      }
+      return `<svg class="net-svg" viewBox="0 0 108 108">${shapes}</svg>`;
+    }
+
+    function buildHiddenCoreSvgHTML(face) {
+      const arr = hiddenCoreInputData[face];
+      const isNext = i => autoPredictOn && !arr[i] && hiddenHint && hiddenHint.next && hiddenHint.next[0] === face && hiddenHint.next[1] === i;
+      // 3x3 cross layout: Top(0), Right(1), Bottom(2), Left(3), Center(4)
+      const cells = [
+        [38, 6, 32, 32],   // 0: Top edge
+        [72, 38, 32, 32],  // 1: Right edge
+        [38, 70, 32, 32],  // 2: Bottom edge
+        [4, 38, 32, 32],   // 3: Left edge
+        [38, 38, 32, 32]   // 4: Center
+      ];
+      let shapes = '';
+      cells.forEach((r, i) => {
+        const isAuto = !!autoPredictedMap[`H:${face}:${i}`];
+        shapes += `<rect class="svg-tile" x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" rx="6" ${isNext(i) ? 'fill="#1e293b" stroke="#fde047" stroke-width="5"' : makeTileAttrs(arr[i], isAuto)} onclick="onHiddenTileClick('${face}',${i})" />`;
+        if (isAuto) shapes += `<text x="${r[0] + 16}" y="${r[1] + 21}" text-anchor="middle" font-size="12" font-weight="900" fill="#0f172a" pointer-events="none">✦</text>`;
+      });
+      return `<svg class="net-svg" style="max-width:96px;" viewBox="0 0 108 108">${shapes}</svg>`;
+    }
+
+    function renderAsymmetricNetUI() {
+      const grid = $('net-grid');
+      if (grid) {
+        grid.innerHTML = '';
+        for (const f of FACE_ORDER) {
+          const card = document.createElement('div');
+          card.className = 'net-face-card';
+          card.innerHTML = `<div class="net-face-title">${FACE_META[f].title}</div>${buildFaceSvgHTML(f)}`;
+          grid.appendChild(card);
+        }
+      }
+      const hintEl = $('hidden-hint');
+      if (hintEl) {
+        const show = autoPredictOn && hiddenHint;
+        hintEl.style.display = show ? 'block' : 'none';
+        hintEl.className = 'diag-box ' + (show && hiddenHint.bad ? 'diag-err' : 'diag-info');
+        if (show) hintEl.innerHTML = hiddenHint.text;
+      }
+      const hGrid = $('hidden-net-grid');
+      if (hGrid) {
+        hGrid.innerHTML = '';
+        for (const f of HIDDEN_CORE_FACES) {
+          const card = document.createElement('div');
+          card.className = 'net-face-card';
+          card.style.padding = '6px';
+          card.innerHTML = `<div class="net-face-title" style="font-size:10.5px;">${HIDDEN_CORE_TITLES[f]}</div>${buildHiddenCoreSvgHTML(f)}`;
+          hGrid.appendChild(card);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 5. THREE.JS 26-PIECE SEAMLESS V2 3D ENGINE
+    // =========================================================================
+    function loadScriptWithTimeout(url, ms) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = url;
+        s.async = true;
+        let done = false;
+        const timer = setTimeout(() => {
+          if (!done) { done = true; s.remove(); reject(new Error('Timeout: ' + url)); }
+        }, ms);
+        s.onload = () => { if (!done) { done = true; clearTimeout(timer); resolve(); } };
+        s.onerror = () => { if (!done) { done = true; clearTimeout(timer); s.remove(); reject(new Error('Load error: ' + url)); } };
+        document.head.appendChild(s);
+      });
+    }
+
+    async function ensureThreeLoaded() {
+      if (window.THREE) return true;
+      for (const url of THREE_CDNS) {
+        try {
+          await loadScriptWithTimeout(url, 6000);
+          if (window.THREE) {
+            pushLog('SYS', 'Three.js 로드 성공: ' + url);
+            return true;
+          }
+        } catch (e) {
+          pushLog('WRN', e.message);
+        }
+      }
+      return false;
+    }
+
+    // Rounded Rectangle Shape (centered or at x0..x1, y0..y1)
+    function createRoundedRectShape(x0, y0, x1, y1, r) {
+      const s = new THREE.Shape();
+      s.moveTo(x0 + r, y0);
+      s.lineTo(x1 - r, y0);
+      s.quadraticCurveTo(x1, y0, x1, y0 + r);
+      s.lineTo(x1, y1 - r);
+      s.quadraticCurveTo(x1, y1, x1 - r, y1);
+      s.lineTo(x0 + r, y1);
+      s.quadraticCurveTo(x0, y1, x0, y1 - r);
+      s.lineTo(x0, y0 + r);
+      s.quadraticCurveTo(x0, y0, x0 + r, y0);
+      return s;
+    }
+
+    // Seamless Rounded L-Shape for 3-cell corner faces
+    function createRoundedLShape(uMin, vMin, missingCorner, pad, r) {
+      // 2x2 region: [uMin+pad, uMin+2-pad] x [vMin+pad, vMin+2-pad]
+      const a0 = uMin + pad, a1 = uMin + 1 + pad, a1m = uMin + 1 - pad, a2 = uMin + 2 - pad;
+      const b0 = vMin + pad, b1 = vMin + 1 + pad, b1m = vMin + 1 - pad, b2 = vMin + 2 - pad;
+      let pts;
+      // missingCorner: 'BL'=(0,0), 'BR'=(1,0), 'TR'=(1,1), 'TL'=(0,1)
+      if (missingCorner === 'BR') {
+        pts = [[a0, b0], [a1m, b0], [a1m, b1], [a2, b1], [a2, b2], [a0, b2]];
+      } else if (missingCorner === 'BL') {
+        pts = [[a1, b0], [a2, b0], [a2, b2], [a0, b2], [a0, b1], [a1, b1]];
+      } else if (missingCorner === 'TR') {
+        pts = [[a0, b0], [a2, b0], [a2, b1m], [a1m, b1m], [a1m, b2], [a0, b2]];
+      } else { // 'TL'
+        pts = [[a0, b0], [a2, b0], [a2, b2], [a1, b2], [a1, b1m], [a0, b1m]];
+      }
+      const s = new THREE.Shape();
+      const n = pts.length;
+      for (let i = 0; i < n; i++) {
+        const prev = pts[(i - 1 + n) % n];
+        const curr = pts[i];
+        const next = pts[(i + 1) % n];
+        const d1x = curr[0] - prev[0], d1y = curr[1] - prev[1];
+        const l1 = Math.hypot(d1x, d1y);
+        const d2x = next[0] - curr[0], d2y = next[1] - curr[1];
+        const l2 = Math.hypot(d2x, d2y);
+        const rr = Math.min(r, l1 * 0.35, l2 * 0.35);
+        const pInX = curr[0] - (d1x / l1) * rr, pInY = curr[1] - (d1y / l1) * rr;
+        const pOutX = curr[0] + (d2x / l2) * rr, pOutY = curr[1] + (d2y / l2) * rr;
+        if (i === 0) s.moveTo(pInX, pInY);
+        else s.lineTo(pInX, pInY);
+        s.quadraticCurveTo(curr[0], curr[1], pOutX, pOutY);
+      }
+      s.closePath();
+      return s;
+    }
+
+    function createStickerGeometryFromCells(cells) {
+      const pad = 0.055, r = 0.11;
+      let shape;
+      if (cells.length === 1) {
+        const [u, v] = cells[0];
+        shape = createRoundedRectShape(u - 0.5 + pad, v - 0.5 + pad, u + 0.5 - pad, v + 0.5 - pad, r);
+      } else if (cells.length === 4) {
+        const uMin = Math.min(...cells.map(c => c[0])) - 0.5;
+        const vMin = Math.min(...cells.map(c => c[1])) - 0.5;
+        shape = createRoundedRectShape(uMin + pad, vMin + pad, uMin + 2 - pad, vMin + 2 - pad, r * 1.15);
+      } else {
+        const us = cells.map(c => c[0]), vs = cells.map(c => c[1]);
+        const uLo = Math.min(...us), vLo = Math.min(...vs);
+        const has = (du, dv) => cells.some(c => c[0] === uLo + du && c[1] === vLo + dv);
+        let miss = 'BR';
+        if (!has(0, 0)) miss = 'BL';
+        else if (!has(1, 0)) miss = 'BR';
+        else if (!has(1, 1)) miss = 'TR';
+        else miss = 'TL';
+        shape = createRoundedLShape(uLo - 0.5, vLo - 0.5, miss, pad, r);
+      }
+      return new THREE.ExtrudeGeometry(shape, { depth: 0.032, bevelEnabled: false });
+    }
+
+    function getPieceCanonicalName(cx, cy, cz) {
+      let s = '';
+      if (cy === 1) s += 'U'; else if (cy === -1) s += 'D';
+      if (cz === 1) s += 'F'; else if (cz === -1) s += 'B';
+      if (cx === 1) s += 'R'; else if (cx === -1) s += 'L';
+      return s || 'C';
+    }
+
+    function getVisibleTileIdForPieceFace(cx, cy, cz, face) {
+      const isCorner = (cx !== 0 && cy !== 0 && cz !== 0);
+      const isCenter = ((cx === 0 ? 1 : 0) + (cy === 0 ? 1 : 0) + (cz === 0 ? 1 : 0)) === 2;
+      if (isCenter) return `${face}_C`;
+      if (isCorner) {
+        const ud = cy === 1 ? 'U' : 'D';
+        const fb = cz === 1 ? 'F' : 'B';
+        const rl = cx === 1 ? 'R' : 'L';
+        return `${face}_${ud}${fb}${rl}`;
+      }
+      // Edge piece (only visible on D, L, B faces)
+      const pName = getPieceCanonicalName(cx, cy, cz);
+      const mapEdge = {
+        DF: 'DF', DR: 'DR', DB: 'DB', DL: 'DL',
+        UL: 'UL', FL: 'FL', BL: 'BL',
+        UB: 'UB', BR: 'BR', UR: 'UR', UF: 'UF', FR: 'FR'
+      };
+      return `${face}_${mapEdge[pName] || pName}`;
+    }
+
+    function buildThreeScenePieces() {
+      if (!cubeGroup) return;
+      while (cubeGroup.children.length > 0) cubeGroup.remove(cubeGroup.children[0]);
+      pieceGroups = {};
+      stickerMeshMap = {};
+      hiddenCoreStickerMeshes = {};
+      pieces26 = [];
+      activeAnim = null;
+      isAnimating = false;
+      const homeShape = createShapeFromColors(colorInputData);
+
+      // 26개 조각의 칸 목록. 코너는 입력된 색(=실제 조각과 방향)에 맞는 돌출 모양으로 만든다.
+      const pieceVoxels = {};
+      for (let cx = -1; cx <= 1; cx++) for (let cy = -1; cy <= 1; cy++) for (let cz = -1; cz <= 1; cz++) {
+        if (!cx && !cy && !cz) continue;
+        const shapeCorner = homeShape.find(c => c.pos[0] === cx && c.pos[1] === cy && c.pos[2] === cz);
+        pieceVoxels[`${cx},${cy},${cz}`] = {
+          cx, cy, cz, shapeCorner,
+          voxels: shapeCorner ? cornerVoxels(shapeCorner) : [[cx, cy, cz]]
+        };
+      }
+
+      const bodyGeo = new THREE.BoxGeometry(0.985, 0.985, 0.985);
+      const coreBodyGeo = new THREE.BoxGeometry(0.96, 0.96, 0.96);
+
+      for (const key of Object.keys(pieceVoxels)) {
+        const p = pieceVoxels[key];
+        const { cx, cy, cz, voxels, shapeCorner } = p;
+        const isCorner = (cx !== 0 && cy !== 0 && cz !== 0);
+        const grp = new THREE.Group();
+        grp.userData = {
+          key,
+          homePos: [cx, cy, cz],
+          pos: [cx, cy, cz],
+          isCorner,
+          cornerName: shapeCorner ? shapeCorner.name : '',
+          bodyMaterials: [],
+          stickerMaterials: []
+        };
+
+        // Dark plastic body voxels
+        const bodyMat = new THREE.MeshStandardMaterial({
+          color: 0x0f172a,
+          roughness: 0.45,
+          metalness: 0.08,
+          transparent: isCorner,
+          opacity: 1.0
+        });
+        grp.userData.bodyMaterials.push(bodyMat);
+
+        for (const [vx, vy, vz] of voxels) {
+          const m = new THREE.Mesh(isCorner ? bodyGeo : coreBodyGeo, bodyMat);
+          m.position.set(vx, vy, vz);
+          grp.add(m);
+        }
+
+        // Exterior visible stickers (fused per face!)
+        // 면까지의 거리: 코어 면은 1칸, 바깥으로 돌출된 코너 면은 2칸
+        const reach = a => (shapeCorner && shapeCorner.out[a]) ? 2 : 1;
+        const rx = reach(0), ry = reach(1), rz = reach(2);
+        const facePlanes = [
+          { face: 'U', check: v => isCorner && v[1] === ry, uv: v => [v[0], -v[2]], rot: [-Math.PI / 2, 0, 0], pos: () => [0, ry + 0.5, 0] },
+          { face: 'D', check: v => v[1] === -ry, uv: v => [v[0], v[2]], rot: [Math.PI / 2, 0, 0], pos: () => [0, -ry - 0.5, 0] },
+          { face: 'F', check: v => isCorner && v[2] === rz, uv: v => [v[0], v[1]], rot: [0, 0, 0], pos: () => [0, 0, rz + 0.5] },
+          { face: 'B', check: v => v[2] === -rz, uv: v => [-v[0], v[1]], rot: [0, Math.PI, 0], pos: () => [0, 0, -rz - 0.5] },
+          { face: 'R', check: v => isCorner && v[0] === rx, uv: v => [-v[2], v[1]], rot: [0, Math.PI / 2, 0], pos: () => [rx + 0.5, 0, 0] },
+          { face: 'L', check: v => v[0] === -rx, uv: v => [v[2], v[1]], rot: [0, -Math.PI / 2, 0], pos: () => [-rx - 0.5, 0, 0] }
+        ];
+
+        for (const fp of facePlanes) {
+          const onPlane = voxels.filter(fp.check);
+          if (onPlane.length === 0) continue;
+          const cells = onPlane.map(fp.uv);
+          const geo = createStickerGeometryFromCells(cells);
+          const tileId = getVisibleTileIdForPieceFace(cx, cy, cz, fp.face);
+          const mat = new THREE.MeshStandardMaterial({
+            color: new THREE.Color(FACE_META[fp.face].hex),
+            roughness: 0.28,
+            metalness: 0.04,
+            transparent: isCorner,
+            opacity: 1.0
+          });
+          grp.userData.stickerMaterials.push(mat);
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.rotation.set(fp.rot[0], fp.rot[1], fp.rot[2]);
+          const [px, py, pz] = fp.pos();
+          mesh.position.set(px, py, pz);
+          mesh.userData = { tileId, homeFace: fp.face, isCorner };
+          grp.add(mesh);
+          stickerMeshMap[tileId] = mesh;
+        }
+
+        // Hidden internal 3x3x3 core stickers (for non-corner pieces on U:vy=1, F:vz=1, R:vx=1)
+        if (!isCorner) {
+          const hiddenPlanes = [
+            { face: 'U', cond: cy === 1, rot: [-Math.PI / 2, 0, 0], pos: [cx, 1.49, cz] },
+            { face: 'F', cond: cz === 1, rot: [0, 0, 0], pos: [cx, cy, 1.49] },
+            { face: 'R', cond: cx === 1, rot: [0, Math.PI / 2, 0], pos: [1.49, cy, cz] }
+          ];
+          for (const hp of hiddenPlanes) {
+            if (!hp.cond) continue;
+            const tileId = getVisibleTileIdForPieceFace(cx, cy, cz, hp.face);
+            const geo = createStickerGeometryFromCells([[0, 0]]);
+            const mat = new THREE.MeshStandardMaterial({
+              color: new THREE.Color(FACE_META[hp.face].hex),
+              roughness: 0.3,
+              metalness: 0.05
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.rotation.set(hp.rot[0], hp.rot[1], hp.rot[2]);
+            mesh.position.set(hp.pos[0], hp.pos[1], hp.pos[2]);
+            mesh.userData = { tileId, homeFace: hp.face, isHiddenCore: true };
+            grp.add(mesh);
+            hiddenCoreStickerMeshes[tileId] = mesh;
+          }
+        }
+
+        cubeGroup.add(grp);
+        pieceGroups[key] = grp;
+        pieces26.push(grp);
+      }
+
+      builtShapeSig = shapeSignature(homeShape);
+      applyXRayVisuals();
+      syncColorsTo3D();
+    }
+
+    const shapeSignature = shape => shape.map(c => c.out.map(Number).join('')).join('|');
+
+    // 논리 모양(liveShape)과 3D를 입력 색 기준으로 다시 만들고, 회전 기록이 있으면 재생한다.
+    function rebuildCube() {
+      moveQueue = [];
+      liveShape = createShapeFromColors(colorInputData);
+      builtShapeSig = shapeSignature(liveShape);
+      if (threeReady) buildThreeScenePieces();
+      for (let i = 0; i < moveHistory.length; i++) {
+        const chk = tryShapeMove(liveShape, moveHistory[i]);
+        if (!chk.ok) {
+          pushLog('WRN', `회전 기록 ${i + 1}번째 ${moveHistory[i]}: 블록 충돌로 불가능한 수라 여기서 기록을 잘랐습니다.`);
+          moveHistory = moveHistory.slice(0, i);
+          break;
+        }
+        liveShape = chk.shape;
+        applyMoveInstant(moveHistory[i]);
+      }
+    }
+
+    function syncColorsTo3D() {
+      // 코너 색이 바뀌어 조각 모양이 달라지면 입체도 다시 만든다
+      if (shapeSignature(createShapeFromColors(colorInputData)) !== builtShapeSig) { rebuildCube(); return; }
+      if (!threeReady) return;
+      // 39 visible tiles
+      for (const f of FACE_ORDER) {
+        const ids = FACE_TILE_IDS[f];
+        const vals = colorInputData[f];
+        for (let i = 0; i < ids.length; i++) {
+          const mesh = stickerMeshMap[ids[i]];
+          if (!mesh) continue;
+          const col = vals[i];
+          mesh.material.color.set(col ? FACE_META[col].hex : '#334155');
+        }
+      }
+      // 15 hidden internal core tiles
+      for (const f of HIDDEN_CORE_FACES) {
+        const ids = HIDDEN_CORE_TILE_IDS[f];
+        const vals = hiddenCoreInputData[f];
+        for (let i = 0; i < ids.length; i++) {
+          const mesh = hiddenCoreStickerMeshes[ids[i]];
+          if (!mesh) continue;
+          const col = vals[i];
+          mesh.material.color.set(col ? FACE_META[col].hex : '#334155');
+        }
+      }
+    }
+
+    function applyXRayVisuals() {
+      for (const grp of pieces26) {
+        if (!grp.userData.isCorner) continue;
+        for (const m of grp.userData.bodyMaterials) {
+          m.opacity = xrayOn ? 0.14 : 1.0;
+          m.depthWrite = !xrayOn;
+        }
+        for (const m of grp.userData.stickerMaterials) {
+          m.opacity = xrayOn ? 0.22 : 1.0;
+          m.depthWrite = !xrayOn;
+        }
+      }
+    }
+
+    function toggleXRay() {
+      const chk = $('chk-xray');
+      xrayOn = chk ? chk.checked : false;
+      applyXRayVisuals();
+      saveState();
+    }
+
+    function toggleCutPlane() {
+      const chk = $('chk-cut');
+      cutPlaneOn = chk ? chk.checked : false;
+      if (cutPlaneMesh) cutPlaneMesh.visible = cutPlaneOn;
+      saveState();
+    }
+
+    function toggleAxisLabels() {
+      const chk = $('chk-axis');
+      axisLabelsOn = chk ? chk.checked : true;
+      const layer = $('axis-layer');
+      if (layer) layer.style.display = axisLabelsOn ? 'block' : 'none';
+      saveState();
+    }
+
+    function updateCameraPosition() {
+      if (!camera) return;
+      camPhi = Math.max(0.18, Math.min(Math.PI - 0.18, camPhi));
+      camRadius = Math.max(5.5, Math.min(16, camRadius));
+      const x = camRadius * Math.sin(camPhi) * Math.sin(camTheta);
+      const y = camRadius * Math.cos(camPhi);
+      const z = camRadius * Math.sin(camPhi) * Math.cos(camTheta);
+      camera.position.set(x, y, z);
+      camera.lookAt(0, 0, 0);
+    }
+
+    function setCameraPreset(mode) {
+      if (mode === '2x2') { camTheta = 0.68; camPhi = 1.06; camRadius = 9.2; }
+      else if (mode === 'mixed') { camTheta = -2.42; camPhi = 2.04; camRadius = 9.2; }
+      else { camTheta = 0.68; camPhi = 1.08; camRadius = 9.4; }
+      updateCameraPosition();
+      saveState();
+    }
+
+    function updateAxisBadges() {
+      const layer = $('axis-layer');
+      const container = $('three-container');
+      if (!layer || !container || !camera || !axisLabelsOn) return;
+      const w = container.clientWidth, h = container.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      const anchors = [
+        { f: 'U', v: new THREE.Vector3(0, 2.85, 0) },
+        { f: 'D', v: new THREE.Vector3(0, -2.85, 0) },
+        { f: 'F', v: new THREE.Vector3(0, 0, 2.85) },
+        { f: 'B', v: new THREE.Vector3(0, 0, -2.85) },
+        { f: 'R', v: new THREE.Vector3(2.85, 0, 0) },
+        { f: 'L', v: new THREE.Vector3(-2.85, 0, 0) }
+      ];
+      if (layer.children.length !== 6) {
+        layer.innerHTML = '';
+        for (const a of anchors) {
+          const b = document.createElement('div');
+          b.className = 'axis-badge';
+          b.dataset.f = a.f;
+          b.textContent = a.f;
+          b.style.background = FACE_META[a.f].hex;
+          b.style.color = FACE_META[a.f].txt;
+          layer.appendChild(b);
+        }
+      }
+      anchors.forEach((a, i) => {
+        const p = a.v.clone().project(camera);
+        const el = layer.children[i];
+        const sx = (p.x * 0.5 + 0.5) * w;
+        const sy = (-p.y * 0.5 + 0.5) * h;
+        el.style.left = `${sx}px`;
+        el.style.top = `${sy}px`;
+        el.style.opacity = p.z < 1 ? '0.92' : '0.25';
+      });
+    }
+
+    // =========================================================================
+    // 6. 3D ROTATION & ANIMATION QUEUE (Outer 6 faces + Internal E/M/S)
+    // =========================================================================
+    function parseMoveToken(tok) {
+      const base = tok[0];
+      const prime = tok.includes("'");
+      const double = tok.includes('2');
+      const meta = ALL_MOVES_META[base];
+      if (!meta) return null;
+      const angleSign = -meta.dir * (prime ? -1 : 1);
+      const turns = double ? 2 : 1;
+      return { tok, base, prime, double, meta, angle: angleSign * (Math.PI / 2) * turns };
+    }
+
+    function invertMove(tok) {
+      if (tok.endsWith('2')) return tok;
+      return tok.endsWith("'") ? tok.slice(0, -1) : tok + "'";
+    }
+
+    function queueMove(tok, opts = {}) {
+      moveQueue.push({ tok, record: opts.record !== false, speed: opts.speed || 220, cb: opts.cb || null, solverFrom: opts.solverFrom });
+      processMoveQueue();
+    }
+
+    function processMoveQueue() {
+      if (isAnimating || moveQueue.length === 0) return;
+      const item = moveQueue.shift();
+      const parsed = parseMoveToken(item.tok);
+      if (!parsed) { processMoveQueue(); return; }
+
+      const chk = tryShapeMove(liveShape, item.tok);
+      if (!chk.ok) { onMoveBlocked(item, chk.hit); return; }
+      liveShape = chk.shape;
+      // 180°는 걸리지 않는 방향으로 돌린다
+      parsed.angle = chk.dir * Math.abs(parsed.angle);
+
+      if (!threeReady) {
+        if (item.record) moveHistory.push(item.tok);
+        refreshStatusAndControls();
+        saveState();
+        if (item.cb) item.cb();
+        processMoveQueue();
+        return;
+      }
+
+      const { axis, layer } = parsed.meta;
+      const axisIdx = axis === 'x' ? 0 : (axis === 'y' ? 1 : 2);
+      const moving = pieces26.filter(g => Math.round(g.userData.pos[axisIdx]) === layer);
+
+      const pivot = new THREE.Group();
+      cubeGroup.add(pivot);
+      for (const g of moving) {
+        pivot.attach ? pivot.attach(g) : pivot.add(g);
+      }
+
+      isAnimating = true;
+      activeAnim = {
+        pivot,
+        moving,
+        axis,
+        axisIdx,
+        targetAngle: parsed.angle,
+        elapsed: 0,
+        duration: item.speed,
+        item
+      };
+    }
+
+    function onMoveBlocked(item, hit) {
+      moveQueue = [];
+      const names = hit.map(i => liveShape[i].name);
+      if (item.solverFrom !== undefined) {
+        solverStepIdx = item.solverFrom;
+        stopSolverPlay();
+        updateSolverPlayerUI();
+      }
+      for (const g of pieces26) {
+        if (!names.includes(g.userData.cornerName)) continue;
+        const mats = g.userData.bodyMaterials.concat(g.userData.stickerMaterials);
+        mats.forEach(m => m.emissive.set('#e11d48'));
+        setTimeout(() => mats.forEach(m => m.emissive.set('#000000')), 700);
+      }
+      pushLog('WRN', `${item.tok} 차단: 블록 충돌 (${names.join(' ↔ ')})`);
+      showToast(`⛔ ${item.tok}: 돌출 블록이 서로 걸려 돌릴 수 없습니다.`, false);
+      refreshStatusAndControls();
+    }
+
+    function finishActiveAnim() {
+      const a = activeAnim;
+      a.pivot.rotation[a.axis] = a.targetAngle;
+      a.pivot.updateMatrixWorld(true);
+
+      const rotAxisVec = new THREE.Vector3(
+        a.axis === 'x' ? 1 : 0,
+        a.axis === 'y' ? 1 : 0,
+        a.axis === 'z' ? 1 : 0
+      );
+
+      for (const g of a.moving) {
+        cubeGroup.attach ? cubeGroup.attach(g) : cubeGroup.add(g);
+        // Snap core position integer
+        const p = new THREE.Vector3(...g.userData.pos).applyAxisAngle(rotAxisVec, a.targetAngle);
+        g.userData.pos = [Math.round(p.x), Math.round(p.y), Math.round(p.z)];
+        // Snap mesh position & quaternion cleanly
+        g.position.set(Math.round(g.position.x), Math.round(g.position.y), Math.round(g.position.z));
+      }
+      cubeGroup.remove(a.pivot);
+
+      if (a.item.record) moveHistory.push(a.item.tok);
+      isAnimating = false;
+      activeAnim = null;
+      refreshStatusAndControls();
+      saveState();
+      if (a.item.cb) a.item.cb();
+      processMoveQueue();
+    }
+
+    function applyMoveInstant(tok) {
+      const parsed = parseMoveToken(tok);
+      if (!parsed || !threeReady) return;
+      const { axis, layer } = parsed.meta;
+      const axisIdx = axis === 'x' ? 0 : (axis === 'y' ? 1 : 2);
+      const moving = pieces26.filter(g => Math.round(g.userData.pos[axisIdx]) === layer);
+      const pivot = new THREE.Group();
+      cubeGroup.add(pivot);
+      for (const g of moving) pivot.attach(g);
+      pivot.rotation[axis] = parsed.angle;
+      pivot.updateMatrixWorld(true);
+      const rotAxisVec = new THREE.Vector3(axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, axis === 'z' ? 1 : 0);
+      for (const g of moving) {
+        cubeGroup.attach(g);
+        const p = new THREE.Vector3(...g.userData.pos).applyAxisAngle(rotAxisVec, parsed.angle);
+        g.userData.pos = [Math.round(p.x), Math.round(p.y), Math.round(p.z)];
+        g.position.set(Math.round(g.position.x), Math.round(g.position.y), Math.round(g.position.z));
+      }
+      cubeGroup.remove(pivot);
+    }
+
+    function scramblePhysical(count) {
+      const pool = ['U', "U'", 'F', "F'", 'R', "R'", 'D', "D'", 'L', "L'", 'B', "B'", 'E', "E'", 'M', "M'", 'S', "S'"];
+      let lastBase = '';
+      let shape = liveShape;
+      for (const q of moveQueue) { const c = tryShapeMove(shape, q.tok); if (c.ok) shape = c.shape; }
+      for (let i = 0; i < count; i++) {
+        // 지금 모양에서 실제로 돌아가는 수 중에서만 고른다
+        const legal = pool.filter(t => t[0] !== lastBase && tryShapeMove(shape, t).ok);
+        const pick = legal[Math.floor(Math.random() * legal.length)];
+        shape = tryShapeMove(shape, pick).shape;
+        lastBase = pick[0];
+        queueMove(pick, { speed: 120 });
+      }
+      showToast(`🔀 ${count}회 물리 섞기 실행 중...`, true);
+    }
+
+    function undoLastMove() {
+      if (moveHistory.length === 0) {
+        showToast('되돌릴 회전 기록이 없습니다.', false);
+        return;
+      }
+      const last = moveHistory.pop();
+      queueMove(invertMove(last), { record: false, speed: 160 });
+    }
+
+    function resetCubeToSolved() {
+      moveHistory = [];
+      rebuildCube();
+      refreshStatusAndControls();
+      saveState();
+      showToast('↺ 3D 큐브를 초기 정육면체 위치로 되돌렸습니다.', true);
+    }
+
+    function refreshStatusAndControls() {
+      if (liveShape) {
+        let free = 0;
+        const freeByFace = {};
+        document.querySelectorAll('[data-move]').forEach(b => {
+          const ok = tryShapeMove(liveShape, b.dataset.move).ok;
+          b.classList.toggle('blocked', !ok);
+          b.title = ok ? '' : '돌출 블록에 걸려 돌릴 수 없음';
+          if (ok) { free++; freeByFace[b.dataset.move[0]] = (freeByFace[b.dataset.move[0]] || 0) + 1; }
+        });
+        document.querySelectorAll('[data-free]').forEach(s => {
+          const n = freeByFace[s.dataset.free] || 0;
+          s.textContent = n === 2 ? '가능' : (n === 1 ? '한쪽만' : '막힘');
+          s.style.color = n === 2 ? '#6ee7b7' : (n === 1 ? '#fcd34d' : '#fda4af');
+        });
+        const bf = $('badge-free');
+        if (bf) bf.textContent = `지금 가능한 외부 회전 ${free}/12`;
+        const bs = $('badge-shape');
+        if (bs) {
+          const cube = isShapeCube(liveShape);
+          bs.className = 'pill ' + (cube ? 'pill-ok' : 'pill-warn');
+          bs.textContent = cube ? '● 정육면체 (Cube Shape)' : '◆ 변형된 모양';
+        }
+      }
+
+      // History chips
+      const cnt = $('history-count');
+      const chips = $('history-chips');
+      const btnRev = $('btn-reverse-history');
+      if (cnt) cnt.textContent = `${moveHistory.length}수`;
+      if (btnRev) btnRev.style.display = moveHistory.length > 0 ? 'block' : 'none';
+      if (chips) {
+        if (moveHistory.length === 0) {
+          chips.innerHTML = '<span style="font-size:11px;color:#64748b;">아직 회전 기록이 없습니다.</span>';
+        } else {
+          chips.innerHTML = moveHistory.map(m => {
+            const isSl = SLICE_ORDER.includes(m[0]);
+            return `<span class="chip ${isSl ? 'slice-chip' : ''}">${m}</span>`;
+          }).join('');
+        }
+      }
+
+      // Solved badge check based on actual entered colors + moveHistory
+      const badgeSolved = $('badge-solved');
+      if (badgeSolved) {
+        let allUniform = (moveHistory.length === 0);
+        if (allUniform) {
+          for (const f of FACE_ORDER) {
+            const first = colorInputData[f][0];
+            if (!first || colorInputData[f].some(c => c !== first)) { allUniform = false; break; }
+          }
+        }
+        if (allUniform) {
+          badgeSolved.className = 'pill pill-info';
+          badgeSolved.textContent = '✨ 완성!';
+        } else {
+          badgeSolved.className = 'pill pill-warn';
+          badgeSolved.textContent = '🧩 섞임 / 사용자 입력';
+        }
+      }
+    }
+
+    // =========================================================================
+    // 7. JSON EXPORT / IMPORT & 3D APPLY
+    // =========================================================================
+    function applyColorInputTo3D() {
+      moveHistory = [];
+      rebuildCube();
+      refreshStatusAndControls();
+      saveState();
+      showToast('✅ 입력하신 색상을 3D 큐브에 적용했습니다!', true);
+    }
+
+    function buildExportJsonString() {
+      return JSON.stringify({
+        app: 'puppet_cube_v2',
+        version: SCHEMA_VERSION,
+        tiles: colorInputData,
+        hiddenCore: hiddenCoreInputData
+      }, null, 2);
+    }
+
+    function copyStateJson() {
+      copyToClipboard(buildExportJsonString(), '📋 현재 54칸(외관39+내부15) JSON을 복사했습니다.');
+    }
+
+    function downloadStateJson() {
+      try {
+        const blob = new Blob([buildExportJsonString()], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `puppet_cube_v2_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('💾 .json 파일을 저장했습니다.', true);
+      } catch (e) {
+        pushLog('ERR', 'JSON 다운로드 실패: ' + e.message);
+        showToast('파일 저장에 실패했습니다.', false);
+      }
+    }
+
+    function openJsonModal() {
+      const ta = $('json-textarea');
+      if (ta) ta.value = buildExportJsonString();
+      const m = $('json-modal');
+      if (m) m.classList.add('open');
+    }
+
+    function closeJsonModal() {
+      const m = $('json-modal');
+      if (m) m.classList.remove('open');
+    }
+
+    function handleJsonFile(ev) {
+      const file = ev.target && ev.target.files && ev.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const ta = $('json-textarea');
+        if (ta) ta.value = String(reader.result || '');
+        showToast('📂 파일을 불러왔습니다. [불러와서 3D 적용]을 눌러주세요.', true);
+      };
+      reader.readAsText(file);
+    }
+
+    function applyImportedJson() {
+      const ta = $('json-textarea');
+      if (!ta || !ta.value.trim()) {
+        showToast('JSON 내용을 입력해 주세요.', false);
+        return;
+      }
+      try {
+        const parsed = JSON.parse(ta.value.trim());
+        const tilesObj = parsed.tiles || parsed.colorInputData || parsed;
+        let loaded = 0;
+        pushColorUndo();
+        for (const f of FACE_ORDER) {
+          if (Array.isArray(tilesObj[f]) && tilesObj[f].length === FACE_TILE_IDS[f].length) {
+            colorInputData[f] = tilesObj[f].map(v => FACE_META[v] ? v : '');
+            loaded++;
+          }
+        }
+        if (loaded === 0) throw new Error('유효한 tiles 데이터가 없습니다.');
+        const hidObj = parsed.hiddenCore || parsed.hiddenCoreInputData;
+        if (hidObj) {
+          for (const f of HIDDEN_CORE_FACES) {
+            if (Array.isArray(hidObj[f]) && hidObj[f].length === 5) {
+              hiddenCoreInputData[f] = hidObj[f].map(v => FACE_META[v] ? v : '');
+            }
+          }
+        }
+        autoPredictedMap = {};
+        if (autoPredictOn) runAutoPredict();
+        renderAsymmetricNetUI();
+        applyColorInputTo3D();
+        closeJsonModal();
+        showToast('✅ JSON 색상을 성공적으로 불러왔습니다!', true);
+      } catch (e) {
+        pushLog('ERR', 'JSON 파싱 오류: ' + e.message);
+        showToast('JSON 형식이 올바르지 않습니다: ' + e.message, false);
+      }
+    }
+
+    // =========================================================================
+    // 7-B. COLLISION MODEL (돌출 블록 충돌 판정)
+    //  - 코너 조각은 3×3 코어의 꼭짓점 칸에서 각 축으로 1칸씩 더 뻗어 있다.
+    //    U·F·R 색 방향: 바깥쪽(좌표 1→2)  /  D·L·B 색 방향: 안쪽(좌표 1→0, 가운데 층 바깥 껍질)
+    //  - 안쪽으로 뻗은 블록끼리 같은 칸을 차지하게 되는 90° 회전은 실물에서 돌아가지 않는다.
+    //  - 180° 회전은 90° 두 번이므로 중간 지점까지 검사하고, 가능한 방향을 돌려준다.
+    // =========================================================================
+    const SHAPE_SLOTS = [
+      [1, 1, 1], [-1, 1, 1], [-1, 1, -1], [1, 1, -1],
+      [1, -1, 1], [-1, -1, 1], [-1, -1, -1], [1, -1, -1]
+    ];
+    const MOVE_AXIS = {
+      U: [1, 1, 1], D: [1, -1, -1], F: [2, 1, 1], B: [2, -1, -1], R: [0, 1, 1], L: [0, -1, -1],
+      E: [1, 0, -1], M: [0, 0, -1], S: [2, 0, 1]
+    }; // [축, 층, 시계방향 부호]
+
+    function rotVec90(v, axis, sign) {
+      const x = v[0], y = v[1], z = v[2];
+      if (axis === 0) return sign > 0 ? [x, -z, y] : [x, z, -y];
+      if (axis === 1) return sign > 0 ? [z, y, -x] : [-z, y, x];
+      return sign > 0 ? [-y, x, z] : [y, -x, z];
+    }
+
+    // corner = { pos:[±1,±1,±1], out:[bool,bool,bool] }  out[a]: a축 방향으로 바깥 돌출 여부
+    function cornerVoxels(c) {
+      const ax = [0, 1, 2].map(a => c.out[a] ? [c.pos[a], 2 * c.pos[a]] : [c.pos[a], 0]);
+      const res = [];
+      for (const x of ax[0]) for (const y of ax[1]) for (const z of ax[2]) {
+        const shell = Math.abs(x) === 2 || Math.abs(y) === 2 || Math.abs(z) === 2;
+        if (shell || (x && y && z)) res.push([x, y, z]);
+      }
+      return res;
+    }
+
+    function findShapeOverlap(shape) {
+      const seen = new Map();
+      for (let i = 0; i < shape.length; i++) {
+        for (const v of cornerVoxels(shape[i])) {
+          const k = (v[0] + 2) * 25 + (v[1] + 2) * 5 + v[2] + 2;
+          if (seen.has(k)) return [seen.get(k), i];
+          seen.set(k, i);
+        }
+      }
+      return null;
+    }
+
+    function turnShape90(shape, base, sign) {
+      const [a, layer] = MOVE_AXIS[base];
+      if (layer === 0) return shape;
+      const b = (a + 1) % 3, c = (a + 2) % 3;
+      return shape.map(k => {
+        if (k.pos[a] !== layer) return k;
+        const out = k.out.slice();
+        out[b] = k.out[c]; out[c] = k.out[b];
+        return Object.assign({}, k, { pos: rotVec90(k.pos, a, sign), out });
+      });
+    }
+
+    // 반환: { ok, shape(회전 후), dir(실제 회전 부호 ±1), hit:[조각A,조각B], onlyDir }
+    function tryShapeMove(shape, tok) {
+      const base = tok[0];
+      const [, layer, cw] = MOVE_AXIS[base];
+      const half = tok.includes('2');
+      const sign = -cw * (tok.includes("'") ? -1 : 1);
+      if (layer === 0) return { ok: true, shape, dir: sign, onlyDir: false };
+      if (!half) {
+        const next = turnShape90(shape, base, sign);
+        const hit = findShapeOverlap(next);
+        return hit ? { ok: false, hit } : { ok: true, shape: next, dir: sign, onlyDir: false };
+      }
+      const m1 = turnShape90(shape, base, sign), m2 = turnShape90(shape, base, -sign);
+      const h1 = findShapeOverlap(m1), h2 = findShapeOverlap(m2);
+      const end = turnShape90(m1, base, sign);
+      const hE = findShapeOverlap(end);
+      if (hE || (h1 && h2)) return { ok: false, hit: hE || h1 };
+      return { ok: true, shape: end, dir: h1 ? -sign : sign, onlyDir: !!h1 !== !!h2 };
+    }
+
+    function createShapeFromColors(tiles) {
+      const axisOf = { U: 1, D: 1, F: 2, B: 2, R: 0, L: 0 };
+      return CORNER_SLOTS.map((slot, i) => {
+        const cols = slot.stickers.map(([f, idx]) => tiles[f][idx]);
+        const valid = !!identifyCorner(cols);
+        const out = [false, false, false];
+        slot.stickers.forEach(([f], k) => {
+          // 색이 비었거나 잘못된 코너는 완성 상태 모양으로 표시
+          out[axisOf[f]] = 'UFR'.includes(valid ? cols[k] : f);
+        });
+        return { name: slot.name, pos: SHAPE_SLOTS[i].slice(), out };
+      });
+    }
+
+    function identifyCorner(cols) {
+      if (cols.some(c => !c)) return null;
+      for (let id = 0; id < 8; id++) {
+        const t = VALID_CORNER_TRIPLETS[id];
+        for (let r = 0; r < 3; r++) {
+          if (cols[0] === t[r] && cols[1] === t[(r + 1) % 3] && cols[2] === t[(r + 2) % 3]) return { id, ori: (3 - r) % 3 };
+        }
+      }
+      return null;
+    }
+
+    function isShapeCube(shape) {
+      const lo = [9, 9, 9], hi = [-9, -9, -9];
+      for (const c of shape) for (const v of cornerVoxels(c)) for (let a = 0; a < 3; a++) {
+        lo[a] = Math.min(lo[a], v[a]); hi[a] = Math.max(hi[a], v[a]);
+      }
+      return [0, 1, 2].every(a => hi[a] - lo[a] === 3) && !findShapeOverlap(shape);
+    }
+
+    // =========================================================================
+    // 8. COLLISION-FREE SOLVER  (U·F·R + E·M·S, DBL 1×1 코너 고정)
+    // =========================================================================
+    const SOLVE_MOVES = [];
+    for (const b of ['U', 'F', 'R', 'E', 'M', 'S']) SOLVE_MOVES.push(b, b + '2', b + "'");
+    const OUTER_N = 9; // SOLVE_MOVES 앞 9개 = U·F·R, 뒤 9개 = E·M·S
+    const invMoveIdx = m => m - (m % 3) + (2 - (m % 3));
+
+    // 코너 (slot 0..7, 값 = 조각*3+방향)
+    const C_MOVES = {
+      U: { p: [3, 0, 1, 2, 4, 5, 6, 7], o: [0, 0, 0, 0, 0, 0, 0, 0] },
+      F: { p: [1, 5, 2, 3, 0, 4, 6, 7], o: [1, 2, 0, 0, 2, 1, 0, 0] },
+      R: { p: [4, 1, 2, 0, 7, 5, 6, 3], o: [2, 0, 0, 1, 1, 0, 0, 2] }
+    };
+    const SOLVED_CORNERS = [0, 3, 6, 9, 12, 15, 18, 21];
+
+    function cornerQuarter(st, base) {
+      const mv = C_MOVES[base], r = new Array(8);
+      for (let i = 0; i < 8; i++) {
+        const v = st[mv.p[i]];
+        r[i] = v - (v % 3) + (v % 3 + mv.o[i]) % 3;
+      }
+      return r;
+    }
+    // 7칸(DBL 제외)을 24진수로 압축
+    function cornerKey(st) {
+      return ((((((st[0] * 24 + st[1]) * 24 + st[2]) * 24 + st[3]) * 24 + st[4]) * 24 + st[5]) * 24 + st[7]);
+    }
+
+    // 슬롯×(조각,방향)별 점유 칸 비트마스크 → 겹침 검사를 비트 연산으로
+    const CORNER_MASKS = (() => {
+      const axisOf = { U: 1, D: 1, F: 2, B: 2, R: 0, L: 0 };
+      const ids = new Map(), masks = [];
+      for (let s = 0; s < 8; s++) {
+        masks.push([]);
+        for (let v = 0; v < 24; v++) {
+          const trip = VALID_CORNER_TRIPLETS[(v / 3) | 0], ori = v % 3;
+          const out = [false, false, false];
+          CORNER_SLOTS[s].stickers.forEach(([f], k) => {
+            out[axisOf[f]] = 'UFR'.includes(trip[(k + 3 - ori) % 3]);
+          });
+          const m = [0, 0, 0, 0]; // 가능한 칸 106개
+          for (const p of cornerVoxels({ pos: SHAPE_SLOTS[s], out })) {
+            const key = p.join();
+            if (!ids.has(key)) ids.set(key, ids.size);
+            const id = ids.get(key);
+            m[id >> 5] |= 1 << (id & 31);
+          }
+          masks[s].push(m);
+        }
+      }
+      return masks;
+    })();
+    function cornersFit(st) {
+      let a = 0, b = 0, c = 0, d = 0;
+      for (let i = 0; i < 8; i++) {
+        const m = CORNER_MASKS[i][st[i]];
+        if ((a & m[0]) || (b & m[1]) || (c & m[2]) || (d & m[3])) return false;
+        a |= m[0]; b |= m[1]; c |= m[2]; d |= m[3];
+      }
+      return true;
+    }
+    // 충돌 없이 갈 수 있는 [수 번호, 다음 상태] 목록
+    function legalCornerMoves(st, skipBase) {
+      const res = [];
+      for (let b = 0; b < 3; b++) {
+        if (b === skipBase) continue;
+        const name = SOLVE_MOVES[b * 3];
+        const q1 = cornerQuarter(st, name), q2 = cornerQuarter(q1, name), q3 = cornerQuarter(q2, name);
+        const f1 = cornersFit(q1), f3 = cornersFit(q3);
+        if (f1) res.push([b * 3, q1]);
+        if ((f1 || f3) && cornersFit(q2)) res.push([b * 3 + 1, q2]);
+        if (f3) res.push([b * 3 + 2, q3]);
+      }
+      return res;
+    }
+
+    // 엣지·센터 이동표 (엣지 값 = 조각*2+뒤집힘)
+    const EDGE_SLOTS = [
+      ['U', 'F'], ['U', 'R'], ['U', 'B'], ['U', 'L'], ['D', 'F'], ['D', 'R'],
+      ['D', 'B'], ['D', 'L'], ['F', 'R'], ['F', 'L'], ['B', 'R'], ['B', 'L']
+    ];
+    const FACE_VEC = { U: [0, 1, 0], D: [0, -1, 0], F: [0, 0, 1], B: [0, 0, -1], R: [1, 0, 0], L: [-1, 0, 0] };
+    const VEC_FACE = {};
+    for (const f of Object.keys(FACE_VEC)) VEC_FACE[FACE_VEC[f].join()] = f;
+    const EC_MOVES = SOLVE_MOVES.map(tok => {
+      const [a, layer, cw] = MOVE_AXIS[tok[0]];
+      const sign = -cw * (tok.includes("'") ? -1 : 1), n = tok.includes('2') ? 2 : 1;
+      const spin = f => { let v = FACE_VEC[f]; for (let i = 0; i < n; i++) v = rotVec90(v, a, sign); return VEC_FACE[v.map(x => x + 0).join()]; };
+      const e = new Uint8Array(12), c = new Uint8Array(6);
+      EDGE_SLOTS.forEach(([f1, f2], j) => {
+        const on = FACE_VEC[f1][a] + FACE_VEC[f2][a] === layer;
+        if (!on) { e[j] = j * 2; return; }
+        const g1 = spin(f1), g2 = spin(f2);
+        const t = EDGE_SLOTS.findIndex(s => s.includes(g1) && s.includes(g2));
+        e[t] = j * 2 + (EDGE_SLOTS[t][0] === g1 ? 0 : 1);
+      });
+      FACE_ORDER.forEach((f, j) => {
+        const g = FACE_VEC[f][a] === layer ? spin(f) : f;
+        c[FACE_ORDER.indexOf(g)] = j;
+      });
+      return { e, c };
+    });
+    function permEdges(st, m) {
+      const r = new Uint8Array(12);
+      for (let i = 0; i < 12; i++) r[i] = st[m[i] >> 1] ^ (m[i] & 1);
+      return r;
+    }
+    function permCenters(st, m) { return Uint8Array.from(m, i => st[i]); }
+    const SOLVED_EDGES = Uint8Array.from({ length: 12 }, (_, i) => i * 2);
+    const SOLVED_CENTERS = Uint8Array.from([0, 1, 2, 3, 4, 5]);
+    const edgeKey = e => String.fromCharCode.apply(null, e);
+    function unsolvedEdges(e) {
+      let n = 0;
+      for (let i = 0; i < 12; i++) if (e[i] !== i * 2) n++;
+      return n;
+    }
+    const breathe = () => new Promise(r => setTimeout(r, 0));
+
+    let solverTables = null;
+    async function prepareSolverTables(onProgress) {
+      if (solverTables) return solverTables;
+      // (1) 완성 상태에서 충돌 없이 도달 가능한 모든 코너 배치와 거리
+      const dist = new Map([[cornerKey(SOLVED_CORNERS), 0]]);
+      let front = [SOLVED_CORNERS], d = 0, lastT = Date.now();
+      while (front.length) {
+        d++;
+        const next = [];
+        for (const st of front) {
+          for (const [, ns] of legalCornerMoves(st)) {
+            const k = cornerKey(ns);
+            if (!dist.has(k)) { dist.set(k, d); next.push(ns); }
+          }
+          if (Date.now() - lastT > 60) {
+            if (onProgress) onProgress(`충돌 지도 만드는 중… (코너 배치 ${dist.size.toLocaleString()}개)`);
+            await breathe(); lastT = Date.now();
+          }
+        }
+        front = next;
+      }
+      // (2) 센터 24가지 → 완성까지 E·M·S 수순
+      const centerSol = new Map([[edgeKey(SOLVED_CENTERS), []]]);
+      let cf = [SOLVED_CENTERS];
+      while (cf.length) {
+        const nx = [];
+        for (const c of cf) {
+          const path = centerSol.get(edgeKey(c));
+          for (let m = OUTER_N; m < 18; m++) {
+            const n = permCenters(c, EC_MOVES[m].c), k = edgeKey(n);
+            if (!centerSol.has(k)) { centerSol.set(k, [invMoveIdx(m)].concat(path)); nx.push(n); }
+          }
+        }
+        cf = nx;
+      }
+      // (3) 코너·센터는 그대로 두고 엣지만 바꾸는 무충돌 공식(≤8수)을 4수+4수 결합으로 수집
+      const groups = new Map();
+      const seen = new Set();
+      let layer = [{ c: SOLVED_CORNERS, z: SOLVED_CENTERS, e: SOLVED_EDGES, path: [] }];
+      const put = n => {
+        const g = cornerKey(n.c) + '|' + edgeKey(n.z), k = g + edgeKey(n.e);
+        if (seen.has(k)) return false;
+        seen.add(k);
+        if (!groups.has(g)) groups.set(g, []);
+        groups.get(g).push(n);
+        return true;
+      };
+      put(layer[0]);
+      for (let depth = 0; depth < 4; depth++) {
+        const nx = [];
+        for (const n of layer) {
+          const last = n.path.length ? (n.path[n.path.length - 1] / 3) | 0 : -1;
+          const cand = legalCornerMoves(n.c, last);
+          for (let m = OUTER_N; m < 18; m++) if (((m / 3) | 0) !== last) cand.push([m, n.c]);
+          for (const [m, c] of cand) {
+            const t = { c, z: permCenters(n.z, EC_MOVES[m].c), e: permEdges(n.e, EC_MOVES[m].e), path: n.path.concat(m) };
+            if (put(t)) nx.push(t);
+          }
+          if (Date.now() - lastT > 60) { if (onProgress) onProgress('무충돌 엣지 공식 수집 중…'); await breathe(); lastT = Date.now(); }
+        }
+        layer = nx;
+      }
+      const macros = new Map();
+      for (const g of groups.values()) {
+        for (const q of g) {
+          const inv = new Uint8Array(12); // q의 역변환
+          for (let i = 0; i < 12; i++) inv[q.e[i] >> 1] = i * 2 + (q.e[i] & 1);
+          const qi = q.path.slice().reverse().map(invMoveIdx);
+          for (const p of g) {
+            if (p === q) continue;
+            const e = permEdges(p.e, inv), un = unsolvedEdges(e);
+            if (un === 0 || un > 5) continue;
+            const k = edgeKey(e), len = p.path.length + qi.length, old = macros.get(k);
+            if (!old || old.path.length > len) macros.set(k, { e, path: p.path.concat(qi) });
+          }
+        }
+        if (Date.now() - lastT > 60) { if (onProgress) onProgress(`무충돌 엣지 공식 수집 중… (${macros.size.toLocaleString()}개)`); await breathe(); lastT = Date.now(); }
+      }
+      solverTables = { dist, centerSol, macros, macroList: [...macros.values()] };
+      return solverTables;
+    }
+
+    function compactMoves(path) {
+      const out = [];
+      for (const m of path) {
+        const b = (m / 3) | 0;
+        if (out.length && ((out[out.length - 1] / 3) | 0) === b) {
+          const s = (out.pop() % 3 + 1 + m % 3 + 1) % 4;
+          if (s) out.push(b * 3 + s - 1);
+        } else out.push(m);
+      }
+      return out;
+    }
+
+    // corners[8], edges[12], centers[6] → { status, moves, cornerLen, centerLen, edgeLen }
+    async function solveCollisionFree(start, onProgress) {
+      const T = await prepareSolverTables(onProgress);
+      const d0 = T.dist.get(cornerKey(start.c));
+      if (!cornersFit(start.c)) return { status: 'overlap' };
+      if (d0 === undefined) return { status: 'unreachable' };
+
+      // 1단계: 최단(+1수) 코너 경로를 여러 개 뽑아 둔다
+      const cornerPaths = [];
+      const walk = (st, path, slack) => {
+        if (cornerPaths.length >= 400) return;
+        const d = T.dist.get(cornerKey(st));
+        if (d === 0) { cornerPaths.push(path); return; }
+        const last = path.length ? (path[path.length - 1] / 3) | 0 : -1;
+        for (const [m, ns] of legalCornerMoves(st, last)) {
+          const nd = T.dist.get(cornerKey(ns)), s = slack - (nd - d + 1);
+          if (s >= 0) walk(ns, path.concat(m), s);
+        }
+      };
+      walk(start.c, [], 0);
+      const best = cornerPaths.length;
+      if (best < 60 && d0 > 0) { walk(start.c, [], 1); }
+
+      // 2단계: 경로 중간에 E·M·S를 하나 끼운 변형까지 포함해 센터를 맞춘 출발점 만들기
+      let beam = new Map();
+      const add = (map, e, path, cl) => {
+        const k = edgeKey(e), old = map.get(k);
+        if (!old || old.path.length > path.length) map.set(k, { e, path, cl });
+      };
+      for (const cp of cornerPaths) {
+        for (let pos = -1; pos <= cp.length; pos++) {
+          for (let m = OUTER_N; m < (pos < 0 ? OUTER_N + 1 : 18); m++) {
+            const raw = pos < 0 ? cp.slice() : cp.slice(0, pos).concat(m, cp.slice(pos));
+            let e = start.e, z = start.z;
+            for (const x of raw) { e = permEdges(e, EC_MOVES[x].e); z = permCenters(z, EC_MOVES[x].c); }
+            const fix = T.centerSol.get(edgeKey(z));
+            if (!fix) return { status: 'centers' };
+            for (const x of fix) e = permEdges(e, EC_MOVES[x].e);
+            const path = compactMoves(raw.concat(fix));
+            add(beam, e, path, path.length);
+          }
+        }
+      }
+
+      // 3단계: 무충돌 공식 조합 빔 탐색
+      const score = n => n.path.length + 2.6 * unsolvedEdges(n.e);
+      const WIDTH = 90;
+      let done = null, lastT = Date.now();
+      const finish = n => {
+        if (unsolvedEdges(n.e) === 0) { if (!done || n.path.length < done.path.length) done = n; return; }
+        const inv = new Uint8Array(12);
+        for (let i = 0; i < 12; i++) inv[n.e[i] >> 1] = i * 2 + (n.e[i] & 1);
+        const mac = T.macros.get(edgeKey(inv));
+        if (mac) {
+          const path = compactMoves(n.path.concat(mac.path));
+          if (!done || path.length < done.path.length) done = { path, cl: n.cl };
+        }
+      };
+      for (let round = 0; round < 9; round++) {
+        const list = [...beam.values()];
+        list.forEach(finish);
+        const top = list.filter(n => !done || n.path.length + 3 < done.path.length)
+          .sort((a, b) => score(a) - score(b)).slice(0, WIDTH);
+        if (!top.length || (done && round >= 6)) break;
+        beam = new Map();
+        for (const n of top) {
+          const u0 = unsolvedEdges(n.e);
+          for (const mac of T.macroList) {
+            let u = 0;
+            for (let i = 0; i < 12; i++) if ((n.e[mac.e[i] >> 1] ^ (mac.e[i] & 1)) !== i * 2) u++;
+            if (u > u0 - (round < 6 ? 1 : 0)) continue;
+            const path = compactMoves(n.path.concat(mac.path));
+            if (done && path.length >= done.path.length) continue;
+            add(beam, permEdges(n.e, mac.e), path, n.cl);
+          }
+          if (Date.now() - lastT > 60) { if (onProgress) onProgress(`엣지 해법 탐색 중… (${round + 1}차${done ? `, 현재 최선 ${done.path.length}수` : ''})`); await breathe(); lastT = Date.now(); }
+        }
+      }
+      if (!done) return { status: 'edges' };
+      return { status: 'ok', moves: done.path.map(m => SOLVE_MOVES[m]), headLen: Math.min(done.cl, done.path.length) };
+    }
+
+    function setSolverDiag(type, html) {
+      const box = $('solver-diag-box');
+      if (!box) return;
+      if (!html) { box.className = 'diag-box'; box.innerHTML = ''; return; }
+      box.className = `diag-box show diag-${type}`;
+      box.innerHTML = html;
+    }
+
+    function updatePhase2Diag() {
+      const box = $('solver-phase2-box');
+      if (!box) return;
+      let mismatch = 0;
+      for (const f of ['D', 'L', 'B']) {
+        for (let i = 4; i <= 8; i++) {
+          if (colorInputData[f][i] !== f) mismatch++;
+        }
+      }
+      box.className = 'diag-box show diag-info';
+      box.innerHTML = mismatch === 0
+        ? '<b>2단계 내부 3×3 진단:</b> 혼합면(D·L·B) 엣지·센터가 모두 정렬되어 있습니다.'
+        : `<b>2단계 내부 3×3 진단:</b> 혼합면 내부 엣지·센터 <b>${mismatch}칸</b>이 섞여 있습니다. 1단계 외부 코너를 맞춘 뒤 위 <b>M·E·S 코너보존 공식</b>으로 마무리하세요.`;
+    }
+
+    // 입력 색 → 코너 8개 {id, ori}. 문제가 있으면 안내를 띄우고 null
+    function readCornersOrExplain() {
+      const parsed = [], missing = [];
+      for (const slot of CORNER_SLOTS) {
+        const cols = slot.stickers.map(([f, idx]) => colorInputData[f][idx]);
+        if (cols.some(c => !c)) { missing.push(slot.name); continue; }
+        const r = identifyCorner(cols);
+        if (!r) {
+          setSolverDiag('err', `<b>코너 오입력 (${slot.name}):</b> [${cols.join(', ')}]은 실제 큐브에 없는 코너 조합입니다. 색상 입력 탭을 확인해 주세요.`);
+          return null;
+        }
+        parsed.push(r);
+      }
+      if (missing.length) {
+        setSolverDiag('err', `<b>빈 코너 칸이 있습니다:</b> ${missing.join(', ')} 코너의 색상을 모두 채워주세요.`);
+        return null;
+      }
+      if (new Set(parsed.map(c => c.id)).size !== 8) {
+        setSolverDiag('err', '<b>중복된 코너 조각이 있습니다:</b> 서로 다른 8개 코너가 각각 1번씩만 나와야 합니다.');
+        return null;
+      }
+      const twist = parsed.reduce((a, c) => a + c.ori, 0) % 3;
+      if (twist !== 0) {
+        setSolverDiag('err', `<b>코너 트위스트 합 오류 (mod 3 = ${twist}):</b> 코너 1개의 색 배치가 잘못 입력되었는지 확인해 주세요.`);
+        return null;
+      }
+      if (parsed[6].id !== 6 || parsed[6].ori !== 0) {
+        setSolverDiag('err', '<b>기준 코너(DBL · 노랑/파랑/주황 1×1 코너)</b>가 제자리에 오도록 큐브를 돌려 잡고 색을 입력해 주세요.');
+        return null;
+      }
+      const st = parsed.map(c => c.id * 3 + c.ori);
+      if (!cornersFit(st)) {
+        setSolverDiag('err', '<b>블록이 서로 겹치는 코너 배치입니다:</b> 실물에서는 나올 수 없는 모양이니 코너 색을 다시 확인해 주세요.');
+        return null;
+      }
+      return st;
+    }
+
+    const SOLVER_FAIL = {
+      overlap: '블록이 서로 겹치는 코너 배치입니다. 코너 색을 다시 확인해 주세요.',
+      unreachable: '블록 충돌 때문에 완성 상태와 이어지지 않는 코너 배치입니다. 코너 색을 다시 확인해 주세요.',
+      centers: '내부 3×3 센터 배치가 물리적으로 불가능합니다. 6개 센터의 색을 확인해 주세요.',
+      edges: '엣지 해법을 찾지 못했습니다. 엣지 색을 다시 확인해 주세요.'
+    };
+
+    async function runSolverJob(job) {
+      if (solverBusy) return;
+      solverBusy = true;
+      stopSolverPlay();
+      const snapshot = buildExportJsonString();
+      const progress = msg => setSolverDiag('info', `⏳ ${msg}`);
+      try {
+        progress('해법 계산 준비 중…');
+        await breathe();
+        const apply = await job(progress);
+        if (snapshot !== buildExportJsonString()) {
+          setSolverDiag('info', '계산하는 동안 색상이 바뀌었습니다. 다시 계산해 주세요.');
+        } else if (apply) apply();
+      } catch (e) {
+        pushLog('ERR', '솔버 오류: ' + e.message);
+        setSolverDiag('err', '해법 계산 중 오류가 발생했습니다: ' + e.message);
+      } finally {
+        solverBusy = false;
+      }
+    }
+
+    // 현재 입력 상태에서 수순 전체를 충돌 판정기로 다시 돌려 본다. 막히면 그 위치(0부터), 통과하면 -1
+    function firstBlockedMove(moves, shape) {
+      for (let i = 0; i < moves.length; i++) {
+        const c = tryShapeMove(shape, moves[i]);
+        if (!c.ok) return i;
+        shape = c.shape;
+      }
+      return -1;
+    }
+
+    function solveFromEnteredColors() {
+      const st = readCornersOrExplain();
+      if (!st) return;
+      runSolverJob(async progress => {
+        const T = await prepareSolverTables(progress);
+        let cur = st, d = T.dist.get(cornerKey(cur));
+        if (d === undefined) return () => setSolverDiag('err', SOLVER_FAIL.unreachable);
+        const sol = [];
+        while (d > 0) {
+          const [m, ns] = legalCornerMoves(cur).find(([, n]) => T.dist.get(cornerKey(n)) === d - 1);
+          sol.push(SOLVE_MOVES[m]); cur = ns; d--;
+        }
+        return () => {
+          applyColorInputTo3D();
+          setSolverDiag('ok', sol.length
+            ? `<b>⚡ 1단계 외부 코너 최단 해법 (${sol.length}수)</b> 블록이 걸리지 않는 회전만 쓴 최단 수순입니다.`
+            : '<b>✨ 외부 코너 8개가 이미 완성되어 있습니다!</b>');
+          loadSolutionIntoPlayer(sol, sol.length ? '1단계 외부 코너' : '1단계 코너 이미 완성');
+          updatePhase2Diag();
+        };
+      });
+    }
+
+    // =========================================================================
+    // 8-B. FULL 54-STICKER SIMULATOR & INTERNAL 3x3x3 AUTO-SOLVER (CENTER + EDGES)
+    // =========================================================================
+    const NORM_TO_FACE = {
+      '0,1,0': 'U', '0,-1,0': 'D', '0,0,1': 'F',
+      '0,0,-1': 'B', '1,0,0': 'R', '-1,0,0': 'L'
+    };
+    const FACE_TO_NORM = {
+      U: [0, 1, 0], D: [0, -1, 0], F: [0, 0, 1],
+      B: [0, 0, -1], R: [1, 0, 0], L: [-1, 0, 0]
+    };
+    const CORNER_COORDS = [
+      [1, 1, 1], [-1, 1, 1], [-1, 1, -1], [1, 1, -1],
+      [1, -1, 1], [-1, -1, 1], [-1, -1, -1], [1, -1, -1]
+    ];
+    const EDGE_DEFS = [
+      { name: 'UF', pos: [0, 1, 1], f1: 'U', f2: 'F', get1: () => hiddenCoreInputData.U[2], get2: () => hiddenCoreInputData.F[0] },
+      { name: 'UR', pos: [1, 1, 0], f1: 'U', f2: 'R', get1: () => hiddenCoreInputData.U[1], get2: () => hiddenCoreInputData.R[0] },
+      { name: 'UB', pos: [0, 1, -1], f1: 'U', f2: 'B', get1: () => hiddenCoreInputData.U[0], get2: () => colorInputData.B[4] },
+      { name: 'UL', pos: [-1, 1, 0], f1: 'U', f2: 'L', get1: () => hiddenCoreInputData.U[3], get2: () => colorInputData.L[4] },
+      { name: 'DF', pos: [0, -1, 1], f1: 'D', f2: 'F', get1: () => colorInputData.D[4], get2: () => hiddenCoreInputData.F[2] },
+      { name: 'DR', pos: [1, -1, 0], f1: 'D', f2: 'R', get1: () => colorInputData.D[5], get2: () => hiddenCoreInputData.R[2] },
+      { name: 'DB', pos: [0, -1, -1], f1: 'D', f2: 'B', get1: () => colorInputData.D[6], get2: () => colorInputData.B[6] },
+      { name: 'DL', pos: [-1, -1, 0], f1: 'D', f2: 'L', get1: () => colorInputData.D[7], get2: () => colorInputData.L[6] },
+      { name: 'FR', pos: [1, 0, 1], f1: 'F', f2: 'R', get1: () => hiddenCoreInputData.F[1], get2: () => hiddenCoreInputData.R[3] },
+      { name: 'FL', pos: [-1, 0, 1], f1: 'F', f2: 'L', get1: () => hiddenCoreInputData.F[3], get2: () => colorInputData.L[5] },
+      { name: 'BR', pos: [1, 0, -1], f1: 'B', f2: 'R', get1: () => colorInputData.B[7], get2: () => hiddenCoreInputData.R[1] },
+      { name: 'BL', pos: [-1, 0, -1], f1: 'B', f2: 'L', get1: () => colorInputData.B[5], get2: () => colorInputData.L[7] }
+    ];
+    function rotateVec90Step(v, axis, sign) {
+      const [x, y, z] = v;
+      if (axis === 'x') return sign > 0 ? [x, -z, y] : [x, z, -y];
+      if (axis === 'y') return sign > 0 ? [z, y, -x] : [-z, y, x];
+      return sign > 0 ? [-y, x, z] : [y, -x, z];
+    }
+
+    function createSimCubeFromInputs() {
+      const stickers = [];
+      // 24 corner stickers
+      for (let i = 0; i < 8; i++) {
+        const pos = CORNER_COORDS[i];
+        for (const [f, idx] of CORNER_SLOTS[i].stickers) {
+          stickers.push({ pos: pos.slice(), norm: FACE_TO_NORM[f].slice(), color: colorInputData[f][idx] });
+        }
+      }
+      // 6 center stickers
+      const centerSpecs = [
+        ['U', hiddenCoreInputData.U[4]], ['F', hiddenCoreInputData.F[4]], ['R', hiddenCoreInputData.R[4]],
+        ['D', colorInputData.D[8]], ['L', colorInputData.L[8]], ['B', colorInputData.B[8]]
+      ];
+      for (const [f, col] of centerSpecs) {
+        stickers.push({ pos: FACE_TO_NORM[f].slice(), norm: FACE_TO_NORM[f].slice(), color: col });
+      }
+      // 24 edge stickers
+      for (const e of EDGE_DEFS) {
+        stickers.push({ pos: e.pos.slice(), norm: FACE_TO_NORM[e.f1].slice(), color: e.get1() });
+        stickers.push({ pos: e.pos.slice(), norm: FACE_TO_NORM[e.f2].slice(), color: e.get2() });
+      }
+      return { stickers };
+    }
+
+    function cloneSimCube(sim) {
+      return { stickers: sim.stickers.map(s => ({ pos: s.pos.slice(), norm: s.norm.slice(), color: s.color })) };
+    }
+
+    function applySimMove(sim, tok) {
+      const parsed = parseMoveToken(tok);
+      if (!parsed) return;
+      const { axis, layer } = parsed.meta;
+      const axisIdx = axis === 'x' ? 0 : (axis === 'y' ? 1 : 2);
+      const turns = parsed.double ? 2 : 1;
+      const sign = parsed.angle >= 0 ? 1 : -1;
+      for (const s of sim.stickers) {
+        if (s.pos[axisIdx] !== layer) continue;
+        for (let t = 0; t < turns; t++) {
+          s.pos = rotateVec90Step(s.pos, axis, sign);
+          s.norm = rotateVec90Step(s.norm, axis, sign);
+        }
+      }
+    }
+
+    function applySimSeq(sim, moves) {
+      for (const m of moves) applySimMove(sim, m);
+    }
+
+    function getSimSticker(sim, pos, face) {
+      const [px, py, pz] = pos;
+      const [nx, ny, nz] = FACE_TO_NORM[face];
+      for (const s of sim.stickers) {
+        if (s.pos[0] === px && s.pos[1] === py && s.pos[2] === pz &&
+            s.norm[0] === nx && s.norm[1] === ny && s.norm[2] === nz) {
+          return s.color;
+        }
+      }
+      return '';
+    }
+
+    function isSimSolved(sim) {
+      for (const s of sim.stickers) {
+        const expectedFace = NORM_TO_FACE[s.norm.join(',')];
+        if (s.color !== expectedFace) return false;
+      }
+      return true;
+    }
+
+    function findEdgeHomeName(c1, c2) {
+      for (const e of EDGE_DEFS) {
+        if ((e.f1 === c1 && e.f2 === c2) || (e.f1 === c2 && e.f2 === c1)) return e.name;
+      }
+      return null;
+    }
+
+    // 센터를 E·M·S로 맞춘 뒤 엣지 뒤집힘 합(mod 2). 센터 배치가 불가능하면 -1
+    function createFlipParity(edges, centers) {
+      const seen = new Set([edgeKey(centers)]);
+      const q = [{ e: edges, z: centers }];
+      const goal = edgeKey(SOLVED_CENTERS);
+      while (q.length) {
+        const n = q.shift();
+        if (edgeKey(n.z) === goal) return n.e.reduce((a, v) => a ^ (v & 1), 0);
+        for (let m = OUTER_N; m < 18; m += 3) {
+          const z = permCenters(n.z, EC_MOVES[m].c), k = edgeKey(z);
+          if (!seen.has(k)) { seen.add(k); q.push({ e: permEdges(n.e, EC_MOVES[m].e), z }); }
+        }
+      }
+      return -1;
+    }
+
+    function solveFullPuppetV2FromColors() {
+      // 1. Validate all 54 stickers filled
+      const missingVisible = [];
+      for (const f of FACE_ORDER) {
+        colorInputData[f].forEach((v, i) => { if (!v) missingVisible.push(`${f}[${i}]`); });
+      }
+      const missingHidden = [];
+      for (const f of HIDDEN_CORE_FACES) {
+        hiddenCoreInputData[f].forEach((v, i) => { if (!v) missingHidden.push(`내부${f}[${i}]`); });
+      }
+      if (missingVisible.length > 0 || missingHidden.length > 0) {
+        setSolverDiag('err', `<b>전체 완주 풀이를 위해 54칸을 모두 채워야 합니다.</b><br/>빈 외관 칸: ${missingVisible.length}개 · 빈 내부 3×3 칸: ${missingHidden.length}개<br/>숨은 칸은 색상 입력 탭의 안내대로 몇 칸만 확인하면 나머지는 자동으로 채워집니다.`);
+        return;
+      }
+
+      // 2. 코너·엣지·센터 유효성
+      const corners = readCornersOrExplain();
+      if (!corners) return;
+      const edges = new Uint8Array(12);
+      const edgeSeen = new Set();
+      for (let i = 0; i < 12; i++) {
+        const e = EDGE_DEFS[i], c1 = e.get1(), h = findEdgeHomeName(c1, e.get2());
+        if (!h) {
+          setSolverDiag('err', `<b>엣지 오입력 (${e.name}):</b> [${c1}, ${e.get2()}]은 존재하지 않는 엣지 조합입니다.`);
+          return;
+        }
+        const id = EDGE_DEFS.findIndex(d => d.name === h);
+        edges[i] = id * 2 + (EDGE_DEFS[id].f1 === c1 ? 0 : 1);
+        edgeSeen.add(id);
+      }
+      if (edgeSeen.size !== 12) {
+        setSolverDiag('err', `<b>중복된 내부 엣지가 있습니다:</b> 서로 다른 12개 엣지가 필요합니다 (현재 ${edgeSeen.size}종).`);
+        return;
+      }
+      const centerCols = [hiddenCoreInputData.U[4], hiddenCoreInputData.F[4], hiddenCoreInputData.R[4], colorInputData.D[8], colorInputData.L[8], colorInputData.B[8]];
+      const centers = Uint8Array.from(centerCols, c => FACE_ORDER.indexOf(c));
+      if (new Set(centers).size !== 6) { setSolverDiag('err', `<b>센터 오입력:</b> ${SOLVER_FAIL.centers}`); return; }
+      const oddPerm = arr => { let n = 0; for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) if (arr[i] > arr[j]) n ^= 1; return n; };
+      const cp = oddPerm(corners.map(v => (v / 3) | 0)), ep = oddPerm(Array.from(edges, v => v >> 1)), zp = oddPerm(centers);
+      // 방향 패리티: 센터를 맞춘 뒤의 뒤집힘 합으로 판단
+      const flipCheck = createFlipParity(edges, centers);
+      if (flipCheck === 1) {
+        setSolverDiag('err', '<b>엣지 방향 패리티 오류:</b> 엣지 1개만 뒤집힌, 실물에서 나올 수 없는 상태입니다. 엣지 색을 다시 확인해 주세요.');
+        return;
+      }
+      if (cp ^ ep ^ zp) {
+        setSolverDiag('err', '<b>순열 패리티 오류:</b> 조각 2개만 서로 바뀐 상태라 실물에서 나올 수 없습니다. 색을 다시 확인해 주세요.');
+        return;
+      }
+
+      runSolverJob(async progress => {
+        const r = await solveCollisionFree({ c: corners, e: edges, z: centers }, progress);
+        if (r.status !== 'ok') return () => setSolverDiag('err', `<b>풀이 실패:</b> ${SOLVER_FAIL[r.status]}`);
+        // 별도 시뮬레이터로 색(54칸)과 충돌을 각각 재검증
+        const sim = createSimCubeFromInputs();
+        applySimSeq(sim, r.moves);
+        const blockedAt = firstBlockedMove(r.moves, createShapeFromColors(colorInputData));
+        if (!isSimSolved(sim) || blockedAt >= 0) {
+          return () => setSolverDiag('err', '<b>엣지 방향 오류:</b> 엣지 1개만 뒤집힌 상태일 수 있습니다. 내부 3×3 엣지 색상을 확인해 주세요.');
+        }
+        return () => {
+          applyColorInputTo3D();
+          setSolverDiag('ok', r.moves.length === 0
+            ? '<b>✨ 외부 2×2와 내부 3×3 모두 이미 완성되어 있습니다!</b>'
+            : `<b>🎉 전체 해법 계산 완료! (총 ${r.moves.length}수)</b><br/>모든 수가 블록 충돌 검사를 통과했고, 끝까지 돌리면 54칸이 모두 맞습니다.`);
+          loadSolutionIntoPlayer(r.moves, r.moves.length ? '전체 해법' : '이미 완성됨');
+          updatePhase2Diag();
+        };
+      });
+    }
+
+    function generateReverseHistorySolution() {
+      if (moveHistory.length === 0) {
+        showToast('복구할 3D 조작 기록이 없습니다.', false);
+        return;
+      }
+      const rev = moveHistory.slice().reverse().map(invertMove);
+      setSolverDiag('ok', `<b>⏪ 3D 조작 기록 역순 복구 (${rev.length}수) 준비 완료!</b>`);
+      loadSolutionIntoPlayer(rev, '3D 조작 역순 복구');
+    }
+
+    function loadPresetAlgorithm(algStr, label) {
+      const moves = algStr.trim().split(/\s+/).filter(Boolean);
+      const at = firstBlockedMove(moves, liveShape);
+      if (at >= 0) {
+        setSolverDiag('err', `<b>지금 모양에서는 쓸 수 없는 공식입니다:</b> ${at + 1}번째 수 ${moves[at]}에서 돌출 블록이 걸립니다. 외부 코너를 먼저 맞춰 주세요.`);
+        return;
+      }
+      setSolverDiag('info', `<b>🧩 공식 불러옴:</b> ${label} (${moves.length}수)`);
+      loadSolutionIntoPlayer(moves, label);
+    }
+
+    function loadSolutionIntoPlayer(moves, title) {
+      stopSolverPlay();
+      solutionMoves = moves.slice();
+      solverStepIdx = 0;
+      solutionBase = moveHistory.length;
+      // 한쪽으로만 돌아가는 180° 회전은 방향을 적어 준다
+      let shape = liveShape;
+      solutionNotes = solutionMoves.map(tok => {
+        const c = tryShapeMove(shape, tok);
+        if (!c.ok) return '';
+        shape = c.shape;
+        return c.onlyDir ? (c.dir === -MOVE_AXIS[tok[0]][2] ? '시계 방향으로만' : '반시계 방향으로만') : '';
+      });
+      updateSolverPlayerUI(title);
+    }
+
+    function solverInSync() {
+      if (moveHistory.length === solutionBase) return true;
+      stopSolverPlay();
+      showToast('해법을 불러온 뒤 큐브를 따로 돌렸습니다. 해법을 다시 계산해 주세요.', false);
+      return false;
+    }
+
+    function describeMove(tok) {
+      const base = tok[0];
+      const dir = tok.endsWith('2') ? '180° 회전' : (tok.endsWith("'") ? '반시계 90°' : '시계 90°');
+      if (FACE_META[base]) return `${base} (${FACE_META[base].name} 면) ${dir}`;
+      if (SLICE_META[base]) return `${base} (${SLICE_META[base].name}) ${dir}`;
+      return tok;
+    }
+
+    function updateSolverPlayerUI(customMeta) {
+      const total = solutionMoves.length;
+      const fill = $('solver-progress-fill');
+      const txt = $('solver-progress-text');
+      const meta = $('solver-step-meta');
+      const big = $('solver-current-move');
+      const desc = $('solver-current-desc');
+      const chips = $('solver-chips');
+
+      if (fill) fill.style.width = total > 0 ? `${(solverStepIdx / total) * 100}%` : '0%';
+      if (txt) txt.textContent = `${solverStepIdx} / ${total}`;
+
+      if (total === 0) {
+        if (meta) meta.textContent = customMeta || '대기 중';
+        if (big) big.textContent = '-';
+        if (desc) desc.textContent = '해법이 준비되면 여기에 각 단계 회전 방향이 표시됩니다.';
+        if (chips) chips.innerHTML = '<span style="font-size:11px;color:#64748b;">생성된 해법이 여기에 표시됩니다.</span>';
+        return;
+      }
+
+      if (solverStepIdx >= total) {
+        if (meta) meta.textContent = '🎉 완료!';
+        if (big) big.textContent = '완료';
+        if (desc) desc.textContent = '모든 수순 실행을 마쳤습니다.';
+      } else {
+        const mv = solutionMoves[solverStepIdx];
+        if (meta) meta.textContent = `단계 ${solverStepIdx + 1} / ${total}`;
+        if (big) big.textContent = mv;
+        if (desc) desc.textContent = describeMove(mv) + (solutionNotes[solverStepIdx] ? ` · ${solutionNotes[solverStepIdx]} 돌아감` : '');
+      }
+
+      if (chips) {
+        chips.innerHTML = '';
+        solutionMoves.forEach((m, i) => {
+          const sp = document.createElement('button');
+          sp.className = 'solver-chip' + (i < solverStepIdx ? ' done' : (i === solverStepIdx ? ' current' : ''));
+          sp.textContent = m;
+          sp.addEventListener('click', () => jumpSolverToStep(i));
+          chips.appendChild(sp);
+        });
+      }
+    }
+
+    function solverStepNext() {
+      if (solverStepIdx >= solutionMoves.length || !solverInSync()) return;
+      const mv = solutionMoves[solverStepIdx];
+      solverStepIdx++;
+      queueMove(mv, { record: false, speed: 240, solverFrom: solverStepIdx - 1 });
+      updateSolverPlayerUI();
+    }
+
+    function solverStepPrev() {
+      if (solverStepIdx <= 0 || !solverInSync()) return;
+      solverStepIdx--;
+      const mv = solutionMoves[solverStepIdx];
+      queueMove(invertMove(mv), { record: false, speed: 240, solverFrom: solverStepIdx + 1 });
+      updateSolverPlayerUI();
+    }
+
+    function jumpSolverToStep(target) {
+      stopSolverPlay();
+      if (!solverInSync()) return;
+      while (solverStepIdx < target) {
+        queueMove(solutionMoves[solverStepIdx], { record: false, speed: 120, solverFrom: solverStepIdx });
+        solverStepIdx++;
+      }
+      while (solverStepIdx > target) {
+        solverStepIdx--;
+        queueMove(invertMove(solutionMoves[solverStepIdx]), { record: false, speed: 120, solverFrom: solverStepIdx + 1 });
+      }
+      updateSolverPlayerUI();
+    }
+
+    function solverTogglePlay() {
+      if (solverPlaying) { stopSolverPlay(); return; }
+      if (solutionMoves.length === 0) { showToast('먼저 해법을 계산해 주세요.', false); return; }
+      if (solverStepIdx >= solutionMoves.length) jumpSolverToStep(0);
+      solverPlaying = true;
+      const btn = $('btn-solver-play');
+      if (btn) btn.textContent = '⏸ 일시정지';
+      solverPlayTimer = setInterval(() => {
+        if (solverStepIdx >= solutionMoves.length) { stopSolverPlay(); return; }
+        if (!isAnimating) solverStepNext();
+      }, 520);
+    }
+
+    function stopSolverPlay() {
+      solverPlaying = false;
+      clearInterval(solverPlayTimer);
+      solverPlayTimer = null;
+      const btn = $('btn-solver-play');
+      if (btn) btn.textContent = '▶ 자동 재생';
+    }
+
+    // =========================================================================
+    // 9. V2 DEMO TAB & CONFIRM MODAL
+    // =========================================================================
+    function runESliceDemo() {
+      setCameraPreset('mixed');
+      queueMove('E', { speed: 550 });
+      queueMove("E'", { speed: 550 });
+      showToast('🌀 E 슬라이스 내부 3×3 회전을 시연합니다.', true);
+    }
+
+    function runM3CycleDemo() {
+      xrayOn = true;
+      if ($('chk-xray')) $('chk-xray').checked = true;
+      applyXRayVisuals();
+      setCameraPreset('mixed');
+      ['M\'', 'U2', 'M', 'U2'].forEach(m => queueMove(m, { speed: 420 }));
+      showToast("🔁 M' U2 M U2 (코너 보존 3-엣지 순환) 시연!", true);
+    }
+
+    function runXRaySliceDemo() {
+      xrayOn = true;
+      if ($('chk-xray')) $('chk-xray').checked = true;
+      applyXRayVisuals();
+      ['E', 'M', 'S', "S'", "M'", "E'"].forEach(m => queueMove(m, { speed: 380 }));
+      showToast('🔍 X-Ray 투시 + E/M/S 연속 회전 시연!', true);
+    }
+
+    function openConfirmModal(action) {
+      pendingModalAction = action;
+      const t = $('confirm-title'), d = $('confirm-desc');
+      if (action === 'fullReset') {
+        if (t) t.textContent = '전체 초기화';
+        if (d) d.textContent = '저장된 모든 색상 입력, 3D 회전 기록, 설정을 완전히 초기화할까요?';
+      } else {
+        if (t) t.textContent = '완성 색으로 채우기';
+        if (d) d.textContent = '현재 입력 중인 색상을 모두 지우고 완성된 큐브 색상으로 채울까요?';
+      }
+      const m = $('confirm-modal');
+      if (m) m.classList.add('open');
+    }
+
+    function closeConfirmModal() {
+      const m = $('confirm-modal');
+      if (m) m.classList.remove('open');
+      pendingModalAction = null;
+    }
+
+    function executeConfirmModal() {
+      const act = pendingModalAction;
+      closeConfirmModal();
+      if (act === 'fullReset') {
+        clearAllPersistence();
+        colorInputData = createSolvedColorInput();
+        hiddenCoreInputData = createSolvedHiddenCoreInput();
+        autoPredictedMap = {};
+        colorUndoStack = [];
+        hiddenHint = null;
+        moveHistory = [];
+        moveQueue = [];
+        solutionMoves = [];
+        solverStepIdx = 0;
+        rebuildCube();
+        renderAsymmetricNetUI();
+        refreshStatusAndControls();
+        updateSolverPlayerUI();
+        setSolverDiag('', '');
+        showToast('🔄 모든 데이터를 초기화했습니다.', true);
+      } else if (act === 'solvedColors') {
+        fillSolvedColors();
+      }
+    }
+
+    // =========================================================================
+    // 10. THREE.JS INITIALIZATION & POINTER ORBIT CONTROLS
+    // =========================================================================
+    async function initThreeEngine() {
+      const ok = await ensureThreeLoaded();
+      const fb = $('viewer-fallback');
+      if (!ok) {
+        if (fb) fb.innerHTML = '<div>⚠️ Three.js 로드 실패 (오프라인 또는 네트워크 제한).<br/>색상 입력 및 솔버 기능은 계속 사용할 수 있습니다.</div>';
+        pushLog('ERR', 'Three.js 모든 CDN 로드 실패');
+        return;
+      }
+
+      const container = $('three-container');
+      if (!container) return;
+
+      try {
+        scene = new THREE.Scene();
+        const w = Math.max(container.clientWidth, 280);
+        const h = Math.max(container.clientHeight, 280);
+        camera = new THREE.PerspectiveCamera(38, w / h, 0.1, 100);
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(w, h);
+        container.innerHTML = '';
+        container.appendChild(renderer.domElement);
+        if (fb) fb.style.display = 'none';
+
+        // Lights
+        scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+        const d1 = new THREE.DirectionalLight(0xffffff, 0.65);
+        d1.position.set(8, 12, 10);
+        scene.add(d1);
+        const d2 = new THREE.DirectionalLight(0x93c5fd, 0.35);
+        d2.position.set(-10, -8, -8);
+        scene.add(d2);
+
+        // Cube group shifted by (-0.5, -0.5, -0.5) so 4x4x4 [-1.5..+2.5] is centered at origin!
+        cubeGroup = new THREE.Group();
+        cubeGroup.position.set(-0.5, -0.5, -0.5);
+        scene.add(cubeGroup);
+
+        // Optional cut plane helper
+        const planeGeo = new THREE.PlaneGeometry(5.2, 5.2, 4, 4);
+        const planeMat = new THREE.MeshBasicMaterial({
+          color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.35, side: THREE.DoubleSide
+        });
+        cutPlaneMesh = new THREE.Mesh(planeGeo, planeMat);
+        cutPlaneMesh.visible = cutPlaneOn;
+        scene.add(cutPlaneMesh);
+
+        threeReady = true;
+        rebuildCube(); // 저장된 회전 기록까지 재생
+        refreshStatusAndControls();
+        updateCameraPosition();
+
+        // Pointer + Touch Orbit / Pinch Controls
+        let dragging = false, lastX = 0, lastY = 0, pinchDist = 0;
+        const dom = renderer.domElement;
+        dom.addEventListener('pointerdown', (e) => {
+          dragging = true; lastX = e.clientX; lastY = e.clientY;
+        });
+        window.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          const dx = e.clientX - lastX, dy = e.clientY - lastY;
+          lastX = e.clientX; lastY = e.clientY;
+          camTheta -= dx * 0.01;
+          camPhi -= dy * 0.01;
+          updateCameraPosition();
+        });
+        window.addEventListener('pointerup', () => {
+          if (dragging) { dragging = false; saveState(); }
+        });
+        dom.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          camRadius += e.deltaY * 0.005;
+          updateCameraPosition();
+        }, { passive: false });
+        dom.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 2) {
+            dragging = false;
+            pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+          }
+        }, { passive: true });
+        dom.addEventListener('touchmove', (e) => {
+          if (e.touches.length === 2) {
+            const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+            camRadius -= (d - pinchDist) * 0.02;
+            pinchDist = d;
+            updateCameraPosition();
+          }
+        }, { passive: true });
+
+        // Safe ResizeObserver (rAF debounced, prevents ResizeObserver loop warning)
+        let lastW = w, lastH = h, resizeRaf = 0;
+        const handleResize = () => {
+          if (resizeRaf) return;
+          resizeRaf = requestAnimationFrame(() => {
+            resizeRaf = 0;
+            const nw = container.clientWidth, nh = container.clientHeight;
+            if (nw > 0 && nh > 0 && (nw !== lastW || nh !== lastH)) {
+              lastW = nw; lastH = nh;
+              camera.aspect = nw / nh;
+              camera.updateProjectionMatrix();
+              renderer.setSize(nw, nh);
+            }
+          });
+        };
+        if (window.ResizeObserver) {
+          new ResizeObserver(handleResize).observe(container);
+        }
+        window.addEventListener('resize', handleResize);
+        window.addEventListener('orientationchange', handleResize);
+
+        // Render loop
+        let prevTime = performance.now();
+        function animate(now) {
+          requestAnimationFrame(animate);
+          const dt = Math.min(50, now - prevTime);
+          prevTime = now;
+          if (activeAnim) {
+            activeAnim.elapsed += dt;
+            const t = Math.min(1, activeAnim.elapsed / activeAnim.duration);
+            const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+            activeAnim.pivot.rotation[activeAnim.axis] = activeAnim.targetAngle * ease;
+            if (t >= 1) finishActiveAnim();
+          }
+          renderer.render(scene, camera);
+          updateAxisBadges();
+        }
+        requestAnimationFrame(animate);
+        pushLog('SYS', 'Three.js WebGL 26-조각 엔진 초기화 완료');
+      } catch (e) {
+        pushLog('ERR', 'WebGL 초기화 실패: ' + e.message);
+        if (fb) fb.innerHTML = '<div>⚠️ WebGL 3D 초기화 오류: ' + e.message + '</div>';
+      }
+    }
+
+    // =========================================================================
+    // 11. BOOTSTRAP
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadSavedState();
+      renderControlGridsOnce();
+      rebuildCube();
+      renderPaletteUI();
+      if (autoPredictOn) runAutoPredict();
+      renderAsymmetricNetUI();
+      if ($('chk-xray')) $('chk-xray').checked = xrayOn;
+      if ($('chk-cut')) $('chk-cut').checked = cutPlaneOn;
+      if ($('chk-axis')) $('chk-axis').checked = axisLabelsOn;
+      if ($('chk-auto-predict')) $('chk-auto-predict').checked = autoPredictOn;
+      toggleAxisLabels();
+      switchTab(activeTab);
+      refreshStatusAndControls();
+      updateSolverPlayerUI();
+      initThreeEngine();
+    });
+  </script>
+</body>
+</html>
